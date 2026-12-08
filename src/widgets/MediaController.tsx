@@ -16,7 +16,7 @@ import { clamp, formatClock } from "../lib/format";
 import { broadcast, errorMessage, ipc, subscribe } from "../lib/ipc";
 import { useAmbientColors } from "../lib/useAmbient";
 import { useMedia, useNow, usePreview } from "../lib/hooks";
-import { useLyricLine } from "../lib/useLyrics";
+import { useLyricLine, useLyrics } from "../lib/useLyrics";
 import type { AppAudio, MediaState, WidgetProps } from "../types/jevallene";
 import { wheelStep } from "./VolumeWidget";
 import { exeKey } from "../lib/dockApps";
@@ -28,6 +28,8 @@ const POSITION_KEY = "jevallene.miniPlayer.position";
 /** Logical size of the floating player, the same as `modal_spec("mini-player")` in window_manager.rs. */
 const MINI_W = 330;
 const MINI_H = 60;
+/** With Spotify lyrics: a lyric band under the controls (current line + the next one dimmed). */
+const MINI_H_LYRICS = 112;
 
 /** Where the floating player opens next (screen physical px), e.g. under the cursor that tore it off the bar. */
 export function setMiniPlayerSpot(x: number, y: number): void {
@@ -59,6 +61,20 @@ function useDetached(): [boolean, (detached: boolean) => void] {
 export function MiniPlayer() {
   const { t } = useI18n();
   const media = useMedia();
+  const lyrics = useLyrics(media);
+  const height = lyrics.has ? MINI_H_LYRICS : MINI_H;
+  const heightRef = useRef(height);
+  heightRef.current = height;
+  const settleRef = useRef<((x: number, y: number) => Promise<void>) | null>(null);
+  // A track with lyrics grows the pill downward (and back): resize, then keep it whole on its screen.
+  useEffect(() => {
+    const win = getCurrentWindow();
+    void win
+      .setSize(new LogicalSize(MINI_W, height))
+      .then(() => win.outerPosition())
+      .then((p) => settleRef.current?.(p.x, p.y))
+      .catch(() => undefined);
+  }, [height]);
   const [, setDetached] = useDetached();
   // Hoisted (function declaration) so the drop listener above can call it.
   function attach() {
@@ -85,7 +101,7 @@ export function MiniPlayer() {
     // rescaled it and cut the pill down to its bottom edge), keep it whole on the screen it landed on, then tell
     // the dock where it landed: dropped on the bar, it goes back in.
     const settle = async (x: number, y: number) => {
-      await win.setSize(new LogicalSize(MINI_W, MINI_H)).catch(() => undefined);
+      await win.setSize(new LogicalSize(MINI_W, heightRef.current)).catch(() => undefined);
       const size = await win.outerSize();
       const screen = await monitorFromPoint(x + size.width / 2, y + size.height / 2).catch(() => null);
       if (screen) {
@@ -102,6 +118,7 @@ export function MiniPlayer() {
       }
       void broadcast("miniplayer:dropped", { x, y, width: size.width, height: size.height });
     };
+    settleRef.current = settle;
     let rest = 0;
     const off = win.onMoved(({ payload }) => {
       localStorage.setItem(POSITION_KEY, JSON.stringify({ x: payload.x, y: payload.y }));
@@ -122,14 +139,13 @@ export function MiniPlayer() {
   }, []);
   const run = (action: "toggle" | "next" | "previous") => void ipc.mediaCommand(action).catch(() => undefined);
   const playing = media.status === "Playing";
-  const lyric = useLyricLine(media);
   // Tinted by the cover: its blurred picture fills the pill (bright while playing, dimmed when paused) and
   // its dominant colour lights the rim.
   const [tint] = useAmbientColors(true);
   const ctrl = "relative flex shrink-0 items-center justify-center rounded-full border-none bg-transparent p-0 text-white disabled:opacity-30";
   return (
     <div
-      className="group relative flex h-[100dvh] w-full items-center gap-2.5 overflow-hidden rounded-[14px] ps-2.5 pe-3"
+      className="group relative flex h-[100dvh] w-full flex-col overflow-hidden rounded-[14px] ps-2.5 pe-3"
       style={{
         background: "rgb(22 22 26 / 0.94)",
         border: `1px solid ${tint ? `color-mix(in oklch, ${tint} 55%, transparent)` : "rgb(255 255 255 / 0.08)"}`,
@@ -155,14 +171,13 @@ export function MiniPlayer() {
       )}
       {/* Keeps white text readable over any cover. */}
       <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(90deg, rgb(10 10 14 / 0.25), rgb(10 10 14 / 0.55))" }} />
+      <div className="relative flex h-[58px] w-full shrink-0 items-center gap-2.5">
       <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-[8px]" style={{ background: "rgb(255 255 255 / 0.08)" }}>
         {media.thumbnail ? <img src={media.thumbnail} alt="" className="h-full w-full object-cover" draggable={false} /> : <Music size={18} opacity={0.6} />}
       </div>
       <div className="relative min-w-0 flex-1 leading-tight" style={{ textShadow: "0 1px 2px rgb(0 0 0 / 0.5)" }}>
         <div className="truncate text-[13px] font-semibold">{media.title || t("media.notPlaying")}</div>
-        <div key={lyric ?? ""} className={`truncate text-[11.5px]${lyric ? " lb-lyric" : ""}`} style={{ color: lyric ? "rgb(255 255 255 / 0.92)" : "rgb(255 255 255 / 0.6)" }}>
-          {lyric ?? media.artist}
-        </div>
+        <div className="truncate text-[11.5px]" style={{ color: "rgb(255 255 255 / 0.6)" }}>{media.artist}</div>
       </div>
       {/* Transport keeps its left-to-right order in Arabic too (the icons are not mirrored). */}
       <div dir="ltr" className="flex shrink-0 items-center gap-2.5">
@@ -176,6 +191,20 @@ export function MiniPlayer() {
           <SkipForward size={15} fill="currentColor" />
         </button>
       </div>
+      </div>
+      {lyrics.has && (
+        // Spotify lyrics (LRCLIB): the line being sung, the next one dimmed under it.
+        <div className="relative flex min-h-0 flex-1 flex-col justify-center gap-0.5 pb-2 text-center leading-snug" style={{ textShadow: "0 1px 3px rgb(0 0 0 / 0.6)" }}>
+          <div key={lyrics.line ?? "~"} className="lb-lyric truncate text-[14px] font-semibold">
+            {lyrics.line ?? "\u266A"}
+          </div>
+          {lyrics.next && (
+            <div key={`n-${lyrics.next}`} className="truncate text-[11.5px]" style={{ color: "rgb(255 255 255 / 0.5)" }}>
+              {lyrics.next}
+            </div>
+          )}
+        </div>
+      )}
       <button
         className="absolute end-1 top-1 flex h-4 w-4 items-center justify-center rounded-full border-none p-0 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
         style={{ background: "rgb(255 255 255 / 0.18)", color: "#fff" }}

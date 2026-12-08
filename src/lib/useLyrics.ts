@@ -21,8 +21,17 @@ function load(media: MediaState): Promise<LyricLine[]> | LyricLine[] {
   return pending;
 }
 
-/** The lyric line being sung now (Spotify, playing, LRCLIB has timings), else null. Ticks only while it shows. */
-export function useLyricLine(media: MediaState, enabled = true): string | null {
+export type LyricsNow = {
+  /** The track has timed lyrics (Spotify, LRCLIB found them): stays true between lines and while paused. */
+  has: boolean;
+  /** The line being sung now, null before the first line, in a gap, or while paused. */
+  line: string | null;
+  /** The next non-empty line, for a dimmed preview. */
+  next: string | null;
+};
+
+/** Lyrics for the playing Spotify track, following its position. Ticks (250 ms) only while it plays with lyrics. */
+export function useLyrics(media: MediaState, enabled = true): LyricsNow {
   const active = enabled && media.available && !!media.title && isSpotify(media.sourceApp);
   const [lines, setLines] = useState<LyricLine[]>([]);
   useEffect(() => {
@@ -38,9 +47,16 @@ export function useLyricLine(media: MediaState, enabled = true): string | null {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new track is a new title / artist
   }, [active, media.title, media.artist]);
   const playing = media.status === "Playing";
-  const now = useNow(active && playing && lines.length ? 250 : 0);
-  if (!active || !playing || !lines.length) return null;
-  const elapsed = media.positionAt > 0 ? Math.max(0, now - media.positionAt) : 0;
+  const has = active && lines.length > 0;
+  const now = useNow(has && playing ? 250 : 0);
+  if (!has) return { has: false, line: null, next: null };
+  const elapsed = playing && media.positionAt > 0 ? Math.max(0, now - media.positionAt) : 0;
   const i = lineAt(lines, media.positionMs + elapsed);
-  return i >= 0 && lines[i].text ? lines[i].text : null;
+  const next = lines.slice(i + 1).find((l) => l.text)?.text ?? null;
+  return { has, line: playing && i >= 0 && lines[i].text ? lines[i].text : null, next };
+}
+
+/** The lyric line being sung now (Spotify, playing, LRCLIB has timings), else null. */
+export function useLyricLine(media: MediaState, enabled = true): string | null {
+  return useLyrics(media, enabled).line;
 }
