@@ -216,7 +216,7 @@ function MonthCalendar(props: { events: CalendarEvent[]; configured: boolean; no
         <div ref={gridRef} role="grid" aria-label={formatMonthYear(month)} onKeyDown={onKeyDown} className="flex flex-col gap-1">
           <div role="row" className="grid grid-cols-7 gap-1">
             {weekdayShort(locale).map((label, i) => (
-              <div key={i} role="columnheader" className="rounded-full py-[2px] text-center text-[9.5px] font-semibold tracking-wide lb-muted" style={{ background: "var(--lb-card)" }}>
+              <div key={i} role="columnheader" className="rounded-full py-[2px] text-center text-[10.5px] font-semibold tracking-wide lb-muted" style={{ background: "var(--lb-card)" }}>
                 {label}
               </div>
             ))}
@@ -265,7 +265,7 @@ function MonthCalendar(props: { events: CalendarEvent[]; configured: boolean; no
                           {sources.map((c) => (
                             <span key={c ?? "-"} className="h-[6px] w-[6px] rounded-[2px]" style={{ background: calendarColor(c) }} />
                           ))}
-                          {overflow > 0 && <span className="text-[8px] font-semibold leading-none lb-muted">+{overflow}</span>}
+                          {overflow > 0 && <span className="text-[9.5px] font-semibold leading-none lb-muted">+{overflow}</span>}
                         </span>
                       </>
                     )}

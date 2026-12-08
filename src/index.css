@@ -727,7 +727,7 @@ html[data-hidden="true"] *::after {
   position: absolute;
   left: 10px;
   right: 10px;
-  bottom: 0;
+  bottom: -1px;
   height: 9px;
   display: flex;
   align-items: center;
@@ -1938,4 +1938,142 @@ html[data-eco="true"] .lb-frame-preset {
 }
 @media (prefers-reduced-motion: reduce) {
   .lb-lyric { animation: none; }
+}
+
+/* Weather sky (WeatherSky): gradient + one animated layer per condition. Everything moves by transform/opacity on
+   the compositor and in steps (~20 fps): a smooth infinite animation would re-present the dock window at the display
+   rate all day. Off in « Mode économie » and with reduced motion (the gradient stays). */
+.lb-wx {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+.lb-wx > div {
+  position: absolute;
+  pointer-events: none;
+}
+/* Sun: a soft disc with slowly turning rays in the top corner. */
+.lb-wx-sun {
+  width: 120px;
+  height: 120px;
+  inset-inline-end: -42px;
+  top: -52px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, rgb(255 244 200 / 0.75) 0 18%, rgb(255 225 140 / 0.35) 26%, transparent 42%),
+    repeating-conic-gradient(from 0deg, rgb(255 240 190 / 0.28) 0 7deg, transparent 7deg 22deg);
+  mask-image: radial-gradient(circle, #000 30%, transparent 70%);
+  animation: lb-wx-spin 40s steps(800) infinite;
+}
+[data-sky="hot"] .lb-wx-sun {
+  background:
+    radial-gradient(circle, rgb(255 250 215 / 0.9) 0 20%, rgb(255 190 90 / 0.45) 30%, transparent 46%),
+    repeating-conic-gradient(from 0deg, rgb(255 220 150 / 0.4) 0 8deg, transparent 8deg 20deg);
+  animation-duration: 24s;
+  animation-timing-function: steps(480);
+}
+@keyframes lb-wx-spin {
+  to { transform: rotate(360deg); }
+}
+/* Heat: shimmering bands rising off the bottom edge. */
+.lb-wx-heat {
+  inset: 40% 0 -30px 0;
+  background: repeating-linear-gradient(to top, rgb(255 255 255 / 0.12) 0 2px, transparent 2px 10px);
+  mask-image: linear-gradient(to top, #000, transparent);
+  animation: lb-wx-rise 1.6s steps(32) infinite;
+}
+@keyframes lb-wx-rise {
+  from { transform: translateY(0) skewX(0deg); }
+  50% { transform: translateY(-5px) skewX(4deg); }
+  to { transform: translateY(-10px) skewX(0deg); }
+}
+/* Night: twinkling stars. */
+.lb-wx-stars {
+  inset: 0;
+  background:
+    radial-gradient(1.2px 1.2px at 12% 30%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 28% 70%, #fff 99%, transparent),
+    radial-gradient(1.4px 1.4px at 46% 22%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 63% 62%, #fff 99%, transparent),
+    radial-gradient(1.3px 1.3px at 78% 28%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 90% 74%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 5% 80%, #fff 99%, transparent),
+    radial-gradient(1.2px 1.2px at 37% 48%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 55% 85%, #fff 99%, transparent),
+    radial-gradient(1.3px 1.3px at 70% 12%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 97% 40%, #fff 99%, transparent);
+  animation: lb-wx-twinkle 3.2s steps(16) infinite alternate;
+}
+@keyframes lb-wx-twinkle {
+  from { opacity: 0.35; }
+  to { opacity: 0.95; }
+}
+/* Clouds: two soft blobs drifting across. */
+.lb-wx-clouds {
+  inset: -20% -50% -20% -50%;
+  background:
+    radial-gradient(closest-side, rgb(255 255 255 / 0.4), transparent) 10% 20% / 38% 70% no-repeat,
+    radial-gradient(closest-side, rgb(255 255 255 / 0.22), transparent) 60% 80% / 46% 80% no-repeat;
+  animation: lb-wx-drift 30s steps(600) infinite alternate;
+}
+[data-sky="rain"] .lb-wx-clouds,
+[data-sky="storm"] .lb-wx-clouds {
+  opacity: 0.6;
+}
+@keyframes lb-wx-drift {
+  from { transform: translateX(-12%); }
+  to { transform: translateX(12%); }
+}
+.lb-wx-fog {
+  inset: 0 -40%;
+  background: repeating-linear-gradient(to bottom, transparent 0 6px, rgb(255 255 255 / 0.18) 6px 12px, transparent 12px 18px);
+  filter: blur(3px);
+  animation: lb-wx-drift 18s steps(360) infinite alternate;
+}
+/* Rain: thin slanted streaks falling; the layer is one period taller than the card so the loop is seamless. */
+.lb-wx-rain {
+  inset: -24px -20px 0 -20px;
+  background: repeating-linear-gradient(90deg, transparent 0 11px, rgb(255 255 255 / 0.3) 11px 12px, transparent 12px 23px, rgb(255 255 255 / 0.17) 23px 24px);
+  mask-image: repeating-linear-gradient(to bottom, #000 0 7px, transparent 7px 12px, #000 12px 15px, transparent 15px 24px);
+  rotate: 14deg;
+  animation: lb-wx-fall 0.6s steps(12) infinite;
+}
+[data-sky="storm"] .lb-wx-rain {
+  animation-duration: 0.4s;
+  animation-timing-function: steps(8);
+}
+@keyframes lb-wx-fall {
+  from { transform: translateY(0); }
+  to { transform: translateY(24px); }
+}
+/* Storm: an occasional double lightning flash. */
+.lb-wx-flash {
+  inset: 0;
+  background: rgb(235 240 255 / 0.7);
+  opacity: 0;
+  animation: lb-wx-flash 6s steps(120) infinite;
+}
+@keyframes lb-wx-flash {
+  0%, 80%, 84%, 88%, 100% { opacity: 0; }
+  81% { opacity: 0.75; }
+  86% { opacity: 0.5; }
+}
+.lb-wx-snow {
+  inset: -24px 0 0 0;
+  background:
+    radial-gradient(1.5px 1.5px at 20% 30%, rgb(255 255 255 / 0.8) 99%, transparent) 0 0 / 23px 24px,
+    radial-gradient(1.1px 1.1px at 70% 75%, rgb(255 255 255 / 0.6) 99%, transparent) 7px 0 / 31px 24px,
+    radial-gradient(1.3px 1.3px at 45% 55%, rgb(255 255 255 / 0.7) 99%, transparent) 13px 0 / 41px 24px;
+  animation: lb-wx-fall 2.4s steps(48) infinite;
+}
+html[data-eco="true"] .lb-wx > div {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lb-wx > div {
+    animation: none !important;
+  }
 }

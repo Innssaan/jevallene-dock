@@ -292,7 +292,7 @@ function MonitorBlock(props: { icon: LucideIcon; color: string; title: string; v
     <section className={`min-w-0 rounded-[8px] p-2.5 ${wide ? "col-span-2" : ""}`} style={{ background: "var(--lb-card)" }}>
       <header className="mb-1.5 flex items-center gap-1.5">
         <Icon size={13} strokeWidth={2.4} style={{ color }} className="shrink-0" />
-        <span className="truncate text-[11.5px] font-semibold">{title}</span>
+        <span className="min-w-0 truncate text-[11.5px] font-semibold" title={title}>{title}</span>
         <span className="ms-auto shrink-0 text-[11.5px] font-semibold tabular-nums">{value}</span>
       </header>
       {children}

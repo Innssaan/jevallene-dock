@@ -42,7 +42,7 @@ export function PrayerAlertControls({ prefs }: { prefs: PrayerSettings }) {
   return (
     <div className="flex flex-col gap-1.5 text-[12px]">
       <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate lb-muted">{t("prayer.reminder")}</span>
+        <span className="min-w-0 flex-1 leading-tight lb-muted">{t("prayer.reminder")}</span>
         <div className="flex rounded-full p-0.5" style={{ background: "var(--lb-track)" }} role="radiogroup" aria-label={t("prayer.reminder")}>
           {[0, 5, 10, 15].map((m) => (
             <button

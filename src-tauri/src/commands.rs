@@ -799,6 +799,37 @@ pub async fn geocode_city(query: String, language: String) -> Result<Vec<Value>,
     api_poller::geocode(&query, &language).await
 }
 
+fn settings_now(state: &State<'_, AppState>) -> crate::storage::settings::Settings {
+    state.settings.read().clone()
+}
+
+/// BMKG's latest earthquake with its distance from the user's place (alert rule in the dock).
+#[tauri::command]
+pub async fn bmkg_quake(state: State<'_, AppState>) -> Result<Option<Value>, String> {
+    let s = settings_now(&state);
+    crate::providers::bmkg::latest_quake(&s).await
+}
+
+/// BMKG weather warnings in force whose area covers the user's place.
+#[tauri::command]
+pub async fn bmkg_warnings(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
+    let s = settings_now(&state);
+    crate::providers::bmkg::weather_warnings(&s).await
+}
+
+/// Rupiah per unit of the currencies picked in Settings (rupiah widget).
+#[tauri::command]
+pub async fn rupiah_rates(state: State<'_, AppState>) -> Result<Value, String> {
+    let codes = settings_now(&state).providers.rates_currencies;
+    crate::providers::bmkg::rupiah_rates(&codes).await
+}
+
+/// Milliseconds since the last keyboard / mouse input (eye-break rule).
+#[tauri::command]
+pub fn user_idle_ms() -> u32 {
+    crate::win32::screen_time::idle_ms()
+}
+
 /// Indonesian areas one level below parent ("" = provinces ... villages), for the BMKG weather picker.
 #[tauri::command]
 pub async fn weather_regions(parent: String) -> Result<Vec<Value>, String> {

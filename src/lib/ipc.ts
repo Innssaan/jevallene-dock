@@ -2,8 +2,12 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { Quake } from "./alerts";
 import type {
+  AutomationSettings,
   Region,
+  RupiahRates,
+  WeatherWarning,
   UsbDrive,
   AccountStatus,
   AppEntry,
@@ -56,6 +60,10 @@ export const ipc = {
   getDockLayout: () => invoke<DockLayout>("get_dock_layout"),
   geocodeCity: (query: string, language: string) => invoke<GeoPlace[]>("geocode_city", { query, language }),
   weatherRegions: (parent: string) => invoke<Region[]>("weather_regions", { parent }),
+  bmkgQuake: () => invoke<Quake | null>("bmkg_quake"),
+  bmkgWarnings: () => invoke<WeatherWarning[]>("bmkg_warnings"),
+  rupiahRates: () => invoke<RupiahRates>("rupiah_rates"),
+  userIdleMs: () => invoke<number>("user_idle_ms"),
   searchMawaqitMosques: (query: string) => invoke<Mosque[]>("search_mawaqit_mosques", { query }),
   notifyNative: (title: string, body: string) => invoke<void>("notify_native", { title, body }),
   addLocalEvent: (title: string, start: string, end: string) => invoke<void>("add_local_event", { title, start, end }),
@@ -277,7 +285,7 @@ export interface AppEvents {
   "apps-index-updated": number;
   "toast:push": ToastSpec;
   "settings:navigate": string;
-  "automation:test": { rule: "preMeetingPause" | "aiLimitWarning" | "revenueMilestone" | "renewalReminder" };
+  "automation:test": { rule: keyof AutomationSettings };
   "automation:test-result": { rule: string; ok: boolean; message: string };
   "automation:reset": null;
   /** The floating music player stopped moving: its outer rect, screen physical px (the dock checks for a drop). */

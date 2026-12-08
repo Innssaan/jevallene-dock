@@ -17,6 +17,7 @@ import { broadcast, errorMessage, ipc, subscribe } from "../lib/ipc";
 import { useAmbientColors } from "../lib/useAmbient";
 import { useMedia, useNow, usePreview, useSettings } from "../lib/hooks";
 import { useLyrics } from "../lib/useLyrics";
+import type { LyricLine } from "../lib/lyrics";
 import type { AppAudio, MediaState, WidgetProps } from "../types/jevallene";
 import { wheelStep } from "./VolumeWidget";
 import { exeKey } from "../lib/dockApps";
@@ -65,6 +66,7 @@ export function MiniPlayer() {
   // Spotify with lyrics: at rest the pill is all lyrics; the pointer (or keyboard focus) brings the controls back.
   const [hover, setHover] = useState(false);
   const full = lyrics.has && !hover;
+  const karaoke = useSettings()?.miniLyricsKaraoke !== false;
   const height = lyrics.has ? MINI_H_LYRICS : MINI_H;
   const heightRef = useRef(height);
   heightRef.current = height;
@@ -178,7 +180,17 @@ export function MiniPlayer() {
       )}
       {/* Keeps white text readable over any cover. */}
       <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(90deg, rgb(10 10 14 / 0.25), rgb(10 10 14 / 0.55))" }} />
-      {lyrics.has && (
+      {lyrics.has && karaoke && (
+        // Karaoke at rest: the whole song scrolls, the line being sung lit in the middle.
+        <div
+          aria-live="off"
+          className="pointer-events-none absolute inset-0 px-4"
+          style={{ opacity: full ? 1 : 0, transition: "opacity 180ms ease" }}
+        >
+          <KaraokeLines lines={lyrics.lines} index={lyrics.index} big />
+        </div>
+      )}
+      {lyrics.has && !karaoke && (
         // Full lyrics at rest: the last line faint, the line being sung large (two lines max), the next one dimmed.
         <div
           aria-live="off"
@@ -217,7 +229,13 @@ export function MiniPlayer() {
         </button>
       </div>
       </div>
-      {lyrics.has && (
+      {lyrics.has && karaoke && (
+        // Under the controls: the same scrolling lyrics; a click on a line jumps the song there.
+        <div className="relative min-h-0 flex-1 pb-1">
+          <KaraokeLines lines={lyrics.lines} index={lyrics.index} onSeek={(ms) => void ipc.mediaSeek(ms).catch(() => undefined)} />
+        </div>
+      )}
+      {lyrics.has && !karaoke && (
         // Spotify lyrics (LRCLIB): the line being sung, the next one dimmed under it.
         <div className="relative flex min-h-0 flex-1 flex-col justify-center gap-0.5 pb-2 text-center leading-snug" style={{ textShadow: "0 1px 3px rgb(0 0 0 / 0.6)" }}>
           <div key={lyrics.line ?? "~"} className="lb-lyric truncate text-[14px] font-semibold">
@@ -240,6 +258,48 @@ export function MiniPlayer() {
       >
         <X size={10} strokeWidth={2.8} />
       </button>
+    </div>
+  );
+}
+
+/** The song's timed lines in a clipped column scrolled so the line under way sits in the middle. */
+function KaraokeLines({ lines, index, big = false, onSeek }: { lines: LyricLine[]; index: number; big?: boolean; onSeek?: (ms: number) => void }) {
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const curRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const box = boxRef.current;
+    const cur = curRef.current;
+    if (!box) return;
+    const top = cur ? cur.offsetTop - box.clientHeight / 2 + cur.offsetHeight / 2 : 0;
+    box.scrollTo({ top, behavior: "smooth" });
+  }, [index]);
+  const Line = onSeek ? "button" : "div";
+  return (
+    <div
+      ref={boxRef}
+      className="relative h-full w-full overflow-hidden text-center leading-snug"
+      style={{ textShadow: "0 1px 3px rgb(0 0 0 / 0.6)", maskImage: "linear-gradient(transparent, #000 30%, #000 70%, transparent)" }}
+    >
+      <div style={{ height: "50%" }} />
+      {lines.map((l, i) =>
+        l.text ? (
+          <Line
+            key={i}
+            ref={i === index ? (el: HTMLElement | null) => void (curRef.current = el) : undefined}
+            className={`block w-full border-none bg-transparent p-0 py-[2px] text-center text-inherit ${onSeek ? "cursor-pointer" : ""}`}
+            style={{
+              fontSize: i === index ? (big ? 16 : 13.5) : big ? 12 : 11.5,
+              fontWeight: i === index ? 700 : 500,
+              color: i === index ? "#fff" : "rgb(255 255 255 / 0.45)",
+              transition: "font-size 200ms ease, color 200ms ease",
+            }}
+            onClick={onSeek ? () => onSeek(l.t) : undefined}
+          >
+            {l.text}
+          </Line>
+        ) : null,
+      )}
+      <div style={{ height: "50%" }} />
     </div>
   );
 }
@@ -531,7 +591,7 @@ export function MediaController({ span }: WidgetProps) {
     </div>
   );
   const meta = (
-    <div className="min-w-0 flex-1 leading-tight">
+    <div className="min-w-0 flex-1 leading-[1.15]">
       <div className="truncate font-semibold">{media.title}</div>
       <div className="flex min-w-0 items-center gap-1" style={{ fontSize: "var(--lb-small)" }}>
         {lyric ? (

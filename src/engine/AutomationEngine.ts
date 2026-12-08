@@ -7,6 +7,7 @@ import { bus } from "./EventBus";
 import { startPrayerScheduler } from "./PrayerScheduler";
 import { getHub } from "./DataHub";
 import { ipc } from "../lib/ipc";
+import { eyeStep, quakeWorthAlert, type Quake } from "../lib/alerts";
 import { formatDayTime, formatMoney, formatPercent, formatRelativeDay, formatTime } from "../lib/format";
 import { getLang, t, translateDynamic } from "../i18n";
 import type {
@@ -18,6 +19,7 @@ import type {
   RevenueData,
   ToastSpec,
   UpcomingEvent,
+  WeatherWarning,
 } from "../types/jevallene";
 
 // Pre-rename localStorage keys, kept so alert history survives the Jevallene rename.
@@ -74,6 +76,7 @@ class AutomationEngineImpl {
     this.offs.push(bus.on("ai:usage", ({ providerId, data }) => this.onAiUsage(providerId, data)));
     this.offs.push(bus.on("revenue:update", ({ providerId, data }) => this.onRevenue(providerId, data)));
     this.offs.push(startPrayerScheduler((spec) => this.toast(spec), (key) => this.once(key)));
+    this.offs.push(this.startTimers());
     return () => {
       this.offs.forEach((off) => off());
       this.offs = [];
@@ -250,6 +253,72 @@ class AutomationEngineImpl {
     });
   }
 
+  // -------------------------------------------------------------- Rules 5-7: BMKG quake, BMKG warning, eye break
+
+  private eyeActive = 0;
+
+  /** BMKG every 5 min (quake) / 15 min (warnings), the eye-break count every minute; each only while its rule is on. */
+  private startTimers(): () => void {
+    const quake = () => {
+      const rule = this.rules?.quakeAlert;
+      if (!rule?.enabled) return;
+      void ipc
+        .bmkgQuake()
+        .then((q) => q && quakeWorthAlert(q, rule, Date.now()) && this.once(`quake:${q.id}`) && this.fireQuake(q))
+        .catch(() => undefined);
+    };
+    const warn = () => {
+      if (!this.rules?.weatherWarning?.enabled) return;
+      void ipc
+        .bmkgWarnings()
+        .then((list) => list.forEach((w) => this.once(`warning:${w.id}`) && this.fireWarning(w)))
+        .catch(() => undefined);
+    };
+    const eye = () => {
+      const rule = this.rules?.eyeBreak;
+      if (!rule?.enabled) return void (this.eyeActive = 0);
+      void ipc
+        .userIdleMs()
+        .then((idle) => {
+          const step = eyeStep(this.eyeActive, idle, rule.minutes);
+          this.eyeActive = step.active;
+          if (step.fire) this.fireEyeBreak();
+        })
+        .catch(() => undefined);
+    };
+    const first = window.setTimeout(() => (quake(), warn()), 20_000);
+    const timers = [window.setInterval(quake, 5 * 60_000), window.setInterval(warn, 15 * 60_000), window.setInterval(eye, 60_000)];
+    return () => {
+      window.clearTimeout(first);
+      timers.forEach((id) => window.clearInterval(id));
+    };
+  }
+
+  private fireQuake(q: Quake): void {
+    this.toast({
+      id: `quake-${q.id}`,
+      kind: "quake",
+      title: t("toast.quake.title", { magnitude: q.magnitude.toFixed(1), distance: Math.round(q.distanceKm) }),
+      subtitle: [q.region, q.potential].filter(Boolean).join(" · "),
+      durationMs: 20_000,
+    });
+  }
+
+  private fireWarning(w: WeatherWarning): void {
+    const until = Date.parse(w.expires);
+    this.toast({
+      id: `warning-${w.id}`,
+      kind: "weather",
+      title: w.headline,
+      subtitle: Number.isFinite(until) ? t("toast.warning.until", { time: formatTime(new Date(until)) }) : "BMKG",
+      durationMs: 20_000,
+    });
+  }
+
+  private fireEyeBreak(): void {
+    this.toast({ id: `eye-${Date.now()}`, kind: "eye", title: t("toast.eye.title"), subtitle: t("toast.eye.subtitle"), durationMs: 20_000 });
+  }
+
   // -------------------------------------------------------------- Settings › "Test" buttons
 
   /** Fire a rule's toast with representative data so users can verify the pipeline end-to-end. */
@@ -287,6 +356,15 @@ class AutomationEngineImpl {
         });
         return { ok: true, message: t("toast.test.renewal") };
       }
+      case "quakeAlert":
+        this.fireQuake({ id: new Date(now).toISOString(), magnitude: 5.2, depth: "10 km", region: "Pusat gempa berada di darat 12 km Barat Daya Kab. Bandung", time: "", potential: "Tidak berpotensi tsunami", distanceKm: 24 });
+        return { ok: true, message: t("toast.test.shown") };
+      case "weatherWarning":
+        this.fireWarning({ id: `test-${now}`, headline: "Hujan Lebat disertai Petir di Jawa Barat", event: "Hujan Lebat dan Petir", expires: new Date(now + 2 * 3_600_000).toISOString() });
+        return { ok: true, message: t("toast.test.shown") };
+      case "eyeBreak":
+        this.fireEyeBreak();
+        return { ok: true, message: t("toast.test.shown") };
     }
   }
 

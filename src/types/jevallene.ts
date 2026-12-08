@@ -72,6 +72,9 @@ export interface AutomationSettings {
   aiLimitWarning: { enabled: boolean; thresholdPercent: number; criticalPercent: number; horizonHours: number };
   revenueMilestone: { enabled: boolean; milestones: number[] };
   renewalReminder: { enabled: boolean; hours: number; keywords: string[] };
+  quakeAlert: { enabled: boolean; minMagnitude: number; radiusKm: number };
+  weatherWarning: { enabled: boolean };
+  eyeBreak: { enabled: boolean; minutes: number };
 }
 
 export interface ProviderSettings {
@@ -91,6 +94,8 @@ export interface ProviderSettings {
   weatherFahrenheit: boolean;
   /** BMKG village code (adm4); set = forecast from BMKG, empty = Open-Meteo. */
   weatherBmkgCode?: string;
+  /** Rupiah widget: ISO codes ("USD", "SAR"…), at most 6. */
+  ratesCurrencies: string[];
   revenueGoal: number;
   deepseekBudget: number;
   grokBudget: number;
@@ -179,6 +184,8 @@ export interface Settings {
   startButtonCrop?: StartCrop | null;
   /** Spotify tile in the bar: lyrics only at rest, controls on hover. */
   mediaLyricsAtRest?: boolean;
+  /** Mini player lyrics: the whole song scrolling, sung line lit, a click seeks (default) — or 3 lines. */
+  miniLyricsKaraoke?: boolean;
   /** Dock corner radius in px; cards stay concentric (radius − padding). */
   dockRadius: number;
   /** Liquid-glass refraction multiplier, 0.5 .. 2 (1 = calibrated). */
@@ -425,6 +432,21 @@ export interface WeatherData {
   daily?: WeatherDay[];
   /** "BMKG" when the forecast comes from BMKG (its terms ask for the source to be shown). */
   source?: string;
+}
+
+/** A BMKG weather warning whose area covers the user's place. */
+export interface WeatherWarning {
+  id: string;
+  headline: string;
+  event: string;
+  /** ISO end time (may be empty). */
+  expires: string;
+}
+
+/** Rupiah per one unit of each picked currency (open.er-api.com, daily). */
+export interface RupiahRates {
+  rates: Array<{ code: string; idr: number }>;
+  updated: number | null;
 }
 
 /** An Indonesian administrative area (Kemendagri code), for the BMKG picker. */
@@ -739,7 +761,7 @@ export interface ToastSpec {
   id: string;
   title: string;
   subtitle?: string;
-  kind?: "calendar" | "ai" | "revenue" | "renewal" | "system" | "prayer";
+  kind?: "calendar" | "ai" | "revenue" | "renewal" | "system" | "prayer" | "quake" | "weather" | "eye";
   actionLabel?: string;
   action?: ToastAction;
   /** Second pill (e.g. « Résilier » next to « Garder »). */

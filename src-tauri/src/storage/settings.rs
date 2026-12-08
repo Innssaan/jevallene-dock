@@ -68,6 +68,48 @@ pub struct Automations {
     pub ai_limit_warning: AiLimitRule,
     pub revenue_milestone: RevenueRule,
     pub renewal_reminder: RenewalRule,
+    pub quake_alert: QuakeRule,
+    pub weather_warning: WeatherWarningRule,
+    pub eye_break: EyeBreakRule,
+}
+
+/// BMKG latest earthquake: a toast when it is strong enough and close enough to the weather place.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct QuakeRule {
+    pub enabled: bool,
+    pub min_magnitude: f64,
+    pub radius_km: f64,
+}
+impl Default for QuakeRule {
+    fn default() -> Self {
+        Self { enabled: true, min_magnitude: 5.0, radius_km: 300.0 }
+    }
+}
+
+/// BMKG nowcast (heavy rain, thunder, wind) whose area covers the weather place.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WeatherWarningRule {
+    pub enabled: bool,
+}
+impl Default for WeatherWarningRule {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
+}
+
+/// 20-20-20: every minutes of active use, look 6 m away for 20 s. Off by default.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct EyeBreakRule {
+    pub enabled: bool,
+    pub minutes: u32,
+}
+impl Default for EyeBreakRule {
+    fn default() -> Self {
+        Self { enabled: false, minutes: 20 }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -96,6 +138,8 @@ pub struct ProviderConfig {
     pub weather_fahrenheit: bool,
     /// BMKG kelurahan / desa code (adm4, e.g. "32.73.01.1001"): set = forecast from BMKG; empty = Open-Meteo.
     pub weather_bmkg_code: String,
+    /// Rupiah widget: ISO codes shown as "1 USD = Rp …" (3 letters, at most 6).
+    pub rates_currencies: Vec<String>,
     pub revenue_goal: f64,
     pub deepseek_budget: f64,
     pub grok_budget: f64,
@@ -121,6 +165,7 @@ impl Default for ProviderConfig {
             weather_city: "Jakarta".into(),
             weather_fahrenheit: false,
             weather_bmkg_code: String::new(),
+            rates_currencies: ["USD", "SGD", "SAR"].iter().map(|s| s.to_string()).collect(),
             revenue_goal: 15000.0,
             deepseek_budget: 50.0,
             grok_budget: 50.0,
@@ -291,6 +336,8 @@ pub struct Settings {
     pub start_button_crop: Option<StartCrop>,
     /// Spotify tile in the bar: at rest it shows only the lyrics, the pointer brings the controls back.
     pub media_lyrics_at_rest: bool,
+    /// Mini player lyrics: the whole song scrolling with the sung line lit (click a line to seek), or 3 lines.
+    pub mini_lyrics_karaoke: bool,
     /// Dock corner radius in px (cards follow concentrically).
     pub dock_radius: f64,
     /// Liquid-glass refraction strength multiplier (0.5 .. 2, 1 = calibrated default).
@@ -362,6 +409,7 @@ impl Default for Settings {
             start_button_fit: "cover".into(),
             start_button_crop: None,
             media_lyrics_at_rest: false,
+            mini_lyrics_karaoke: true,
             dock_radius: 22.0,
             glass_refraction: 1.0,
             schema: SCHEMA,
@@ -481,6 +529,15 @@ impl Settings {
         if settings.start_button_fit != "contain" {
             settings.start_button_fit = "cover".into();
         }
+        let a = &mut settings.automations;
+        a.quake_alert.min_magnitude = if a.quake_alert.min_magnitude.is_finite() { a.quake_alert.min_magnitude.clamp(3.0, 9.0) } else { 5.0 };
+        a.quake_alert.radius_km = if a.quake_alert.radius_km.is_finite() { a.quake_alert.radius_km.clamp(50.0, 3000.0) } else { 300.0 };
+        a.eye_break.minutes = a.eye_break.minutes.clamp(5, 120);
+        let codes = &mut settings.providers.rates_currencies;
+        codes.iter_mut().for_each(|c| *c = c.trim().to_ascii_uppercase());
+        codes.retain(|c| c.len() == 3 && c.chars().all(|ch| ch.is_ascii_uppercase()) && c != "IDR");
+        codes.dedup();
+        codes.truncate(6);
         if !is_adm4(&settings.providers.weather_bmkg_code) {
             settings.providers.weather_bmkg_code.clear();
         }

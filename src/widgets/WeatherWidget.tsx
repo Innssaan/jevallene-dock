@@ -59,6 +59,54 @@ function WeatherGlyph({ code, isDay = true, size }: { code: number | null; isDay
   return <Icon size={size} strokeWidth={2.2} className="shrink-0" style={{ color: sunny ? "oklch(86% 0.15 85)" : "rgb(255 255 255 / 0.92)", filter: "drop-shadow(0 1px 2px rgb(0 0 0 / 0.25))" }} />;
 }
 
+export type Sky = "hot" | "sun" | "night" | "cloud" | "fog" | "rain" | "storm" | "snow";
+
+/** Which animated sky a reading gets; "hot" is a clear day at 32 °C (90 °F) or more. */
+export function skyOf(d: Pick<WeatherData, "code" | "isDay" | "current" | "unit">): Sky {
+  const c = d.code;
+  if (c === null) return d.isDay ? "cloud" : "night";
+  if (c >= 95) return "storm";
+  if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) return "rain";
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return "snow";
+  if (c === 45 || c === 48) return "fog";
+  if (c >= 2) return d.isDay ? "cloud" : "night";
+  if (!d.isDay) return "night";
+  const celsius = d.current === null ? null : d.unit === "F" ? ((d.current - 32) * 5) / 9 : d.current;
+  return celsius !== null && celsius >= 32 ? "hot" : "sun";
+}
+
+const SKY_BG: Record<Sky, string> = {
+  hot: "linear-gradient(135deg in oklch, #E0661F 0%, #F5B13D 100%)",
+  sun: "linear-gradient(135deg in oklch, #2575D6 0%, #4EA4F5 100%)",
+  night: "linear-gradient(135deg in oklch, #1B2450 0%, #3A3F86 100%)",
+  cloud: "linear-gradient(135deg in oklch, #4A6A92 0%, #7D97B8 100%)",
+  fog: "linear-gradient(135deg in oklch, #67768A 0%, #97A3B3 100%)",
+  rain: "linear-gradient(135deg in oklch, #2D4A6E 0%, #4F6F96 100%)",
+  storm: "linear-gradient(135deg in oklch, #1D2236 0%, #3B3F5E 100%)",
+  snow: "linear-gradient(135deg in oklch, #5C7FA8 0%, #A8C1DD 100%)",
+};
+
+/** Animated sky behind the tile / flyout header. Pure CSS (index.css, .lb-wx-*), ~20 fps, off in eco and reduced motion. */
+export function WeatherSky({ sky }: { sky: Sky }) {
+  const layers: Record<Sky, string[]> = {
+    hot: ["sun", "heat"],
+    sun: ["sun"],
+    night: ["stars"],
+    cloud: ["clouds"],
+    fog: ["fog"],
+    rain: ["clouds", "rain"],
+    storm: ["clouds", "rain", "flash"],
+    snow: ["snow"],
+  };
+  return (
+    <div aria-hidden className="lb-wx" data-sky={sky} style={{ background: SKY_BG[sky] }}>
+      {layers[sky].map((l) => (
+        <div key={l} className={`lb-wx-${l}`} />
+      ))}
+    </div>
+  );
+}
+
 const deg = (v: number | null | undefined) => (v === null || v === undefined ? "–" : `${Math.round(v)}°`);
 
 export function CitySearch({ onDone }: { onDone: () => void }) {
@@ -193,20 +241,21 @@ function BmkgPicker({ onDone, onBack }: { onDone: () => void; onBack: () => void
 
 function Forecast({ d }: { d: WeatherData }) {
   const { t } = useI18n();
-  const hours = d.hourly.slice(0, 7);
+  const hours = d.hourly.slice(0, 6);
   const days = d.daily ?? [];
   return (
     <>
-      <div className="flex items-center gap-3 px-1">
-        <WeatherGlyph code={d.code} isDay={d.isDay} size={40} />
-        <div className="text-[34px] font-light leading-none tabular-nums">{deg(d.current)}</div>
-        <div className="min-w-0 flex-1 truncate text-[12.5px] lb-muted">
+      <div className="relative flex items-center gap-3 overflow-hidden rounded-xl px-3 py-3 text-white" style={{ textShadow: "0 1px 2px rgb(0 0 0 / 0.3)" }}>
+        <WeatherSky sky={skyOf(d)} />
+        <span className="relative"><WeatherGlyph code={d.code} isDay={d.isDay} size={40} /></span>
+        <div className="relative text-[34px] font-light leading-none tabular-nums">{deg(d.current)}</div>
+        <div className="relative min-w-0 flex-1 text-[12.5px] leading-snug" style={{ color: "rgb(255 255 255 / 0.88)" }}>
           {t(conditionKey(d.code))} · {t("weather.highLow", { high: deg(d.high), low: deg(d.low) })}
         </div>
       </div>
-      <div className="grid grid-cols-7 gap-0.5 rounded-lg px-1 py-2" style={{ background: "var(--lb-card)" }}>
+      <div className="grid grid-cols-6 gap-1 rounded-lg px-1.5 py-2" style={{ background: "var(--lb-card)" }}>
         {hours.map((h, i) => (
-          <div key={h.time} className="flex flex-col items-center gap-1 text-[11px]">
+          <div key={h.time} className="flex min-w-0 flex-col items-center gap-1 text-[11px]">
             <span className="whitespace-nowrap lb-muted" style={{ fontWeight: i === 0 ? 650 : 450 }}>{i === 0 ? t("weather.now") : formatHour(new Date(h.time))}</span>
             <WeatherGlyph code={h.code} size={16} />
             <span className="font-semibold tabular-nums">{deg(h.temp)}</span>
@@ -243,19 +292,17 @@ export function WeatherWidget({ span }: WidgetProps) {
     return <ProviderState span={span} providerId="weather" glyph={<CloudSun size={20} />} name={t("weather.name")} status={view.status} error={view.error} tab="widgets" />;
   }
   const d = view.data;
-  // Azure by day, deep indigo at night; interpolated in OKLCH so the middle never greys out.
-  const sky = d.isDay ? "linear-gradient(135deg in oklch, #2575D6 0%, #4EA4F5 100%)" : "linear-gradient(135deg in oklch, #1B2450 0%, #3A3F86 100%)";
 
   return (
     <>
       <WidgetCard
         span={span}
         cardRef={ref}
-        className="gap-2 text-white"
+        className="gap-2 text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.35)]"
         title={view.error ?? t("weather.title", { city: d.city, high: d.high ?? "–", low: d.low ?? "–" })}
         onClick={() => !preview && setOpen((o) => !o)}
       >
-        <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: sky, boxShadow: "inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 0 0 1px rgb(255 255 255 / 0.12)", borderRadius: "inherit" }} />
+        <WeatherSky sky={skyOf(d)} />
         {span === "1x1" ? (
           <div className="relative flex w-full items-center justify-center gap-1.5">
             <WeatherGlyph code={d.code} isDay={d.isDay} size={20} />

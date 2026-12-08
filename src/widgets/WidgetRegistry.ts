@@ -22,6 +22,7 @@ import {
   HardDrive,
   Hourglass,
   Keyboard,
+  Coins,
   ListTodo,
   Mail,
   MemoryStick,
@@ -89,6 +90,7 @@ import { MicrophoneWidget, RecentFilesWidget } from "./ActivityWidgets";
 import { DayTimelineWidget, SunWidget } from "./DayWidgets";
 import { MediaFrameWidget } from "./MediaFrameWidget";
 import { UsbEjectWidget } from "./UsbEjectWidget";
+import { RupiahWidget } from "./RupiahWidget";
 import { DesktopsWidget, ShelfWidget } from "./WorkspaceWidgets";
 
 const S1: Span[] = ["1x1"];
@@ -122,6 +124,7 @@ const CAPABILITIES: Record<string, Capability[]> = {
   volume: ["system:audio"],
   search: ["system:windows", "fs:read", "clipboard:read", "system:power"],
   weather: ["network:fetch"],
+  rupiah: ["network:fetch"],
   prayer: ["network:fetch"],
   recent: ["fs:read"],
   folders: ["fs:read"],
@@ -190,6 +193,7 @@ const BASE_WIDGETS: Omit<WidgetDefinition, "capabilities">[] = [
   { id: "recent", name: "Recently Opened", description: "Your latest files and folders, one click to reopen", category: "Utilities", sizes: S12, defaultSize: "2x1", icon: FileClock, keywords: ["recent", "files", "fichiers", "récents", "documents"], component: RecentFilesWidget },
   { id: "sun", name: "Sunrise & Sunset", description: "From your weather location, computed on this PC", category: "Utilities", sizes: S123, defaultSize: "2x1", icon: Sunrise, keywords: ["sun", "soleil", "lever", "coucher", "daylight", "jour"], component: SunWidget },
   { id: "folders", name: "Quick Folders", description: "Downloads, Screenshots, Recent, Recycle Bin", category: "Utilities", sizes: S123, defaultSize: "2x1", icon: FolderOpen, keywords: ["explorer", "files", "downloads"], component: QuickFoldersWidget },
+  { id: "rupiah", name: "Rupiah Rates", description: "Rupiah against the currencies you pick (USD, SGD, SAR…)", category: "Utilities", sizes: S123, defaultSize: "2x1", icon: Coins, keywords: ["kurs", "currency", "idr", "exchange"], component: RupiahWidget },
   { id: "stopwatch", name: "Stopwatch", description: "Start, pause and reset", category: "Utilities", sizes: S12, defaultSize: "1x1", icon: Watch, keywords: ["timer", "lap"], component: StopwatchWidget },
   { id: "desktops", name: "Virtual Desktops", description: "Task View desktops: click a dot to switch, wheel to move, add one", category: "System", sizes: S123, defaultSize: "2x1", icon: Layers, keywords: ["bureaux virtuels", "task view", "workspaces", "espaces", "desktop"], component: DesktopsWidget },
   { id: "shelf", name: "File Shelf", description: "Drop files on it to keep them at hand, copy them out to paste anywhere", category: "Productivity", sizes: S12, defaultSize: "1x1", icon: Inbox, keywords: ["étagère", "drop", "glisser", "files", "fichiers", "yoink", "dropover"], component: ShelfWidget },

@@ -109,6 +109,8 @@ const SETTING_INDEX: Array<{ tab: Tab; label: TranslationKey; hint?: Translation
   { tab: "general", label: "settings.searchHotkey", hint: "settings.searchHotkeyHint" },
   { tab: "widgets", label: "settings.addWidgets", hint: "settings.addWidgetsDesc" },
   { tab: "widgets", label: "settings.mediaLyrics", hint: "settings.mediaLyricsHint" },
+  { tab: "widgets", label: "settings.miniLyrics", hint: "settings.miniLyricsHint" },
+  { tab: "widgets", label: "settings.ratesCurrencies", hint: "settings.ratesCurrenciesHint" },
   { tab: "general", label: "settings.language" },
   { tab: "general", label: "settings.timeFormat", hint: "settings.timeFormatHint" },
   { tab: "appearance", label: "settings.glassStyle" },
@@ -860,6 +862,23 @@ function WidgetsTab({ s }: { s: Settings }) {
             onChange={(v) => update((x) => ({ ...x, mediaLyricsAtRest: v === "lyrics" }))}
           />
         </Row>
+        <Row label={t("settings.miniLyrics")} hint={t("settings.miniLyricsHint")}>
+          <Segmented
+            value={s.miniLyricsKaraoke === false ? "lines" : "karaoke"}
+            options={[
+              { value: "karaoke", label: t("settings.miniLyrics.karaoke") },
+              { value: "lines", label: t("settings.miniLyrics.lines") },
+            ]}
+            onChange={(v) => update((x) => ({ ...x, miniLyricsKaraoke: v === "karaoke" }))}
+          />
+        </Row>
+        <Row label={t("settings.ratesCurrencies")} hint={t("settings.ratesCurrenciesHint")}>
+          <CommitInput
+            width={170}
+            value={(s.providers.ratesCurrencies ?? []).join(", ")}
+            onCommit={(v) => update((x) => ({ ...x, providers: { ...x.providers, ratesCurrencies: v.toUpperCase().split(/[\s,]+/).filter((c) => /^[A-Z]{3}$/.test(c)).slice(0, 6) } }))}
+          />
+        </Row>
       </Section>
       <AppOrderSection s={s} />
       <Section
@@ -1186,7 +1205,7 @@ function SecretInput({ field, isSet, onSaved }: { field: SecretField; isSet: boo
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
-        <span className="w-[230px] shrink-0 truncate text-[12px] lb-muted" title={t(field.label)}>{t(field.label)}</span>
+        <span className="w-[230px] shrink-0 text-[12px] leading-snug lb-muted">{t(field.label)}</span>
         <input
           type="password"
           value={value}
@@ -1567,6 +1586,33 @@ function AutomationsTab({ s }: { s: Settings }) {
             value={a.renewalReminder.keywords.join(", ")}
             onCommit={(v) => setA({ renewalReminder: { ...a.renewalReminder, keywords: v.split(",").map((k) => k.trim()).filter(Boolean) } })}
           />
+        </Row>
+      </Section>
+      <Section title={t("settings.rule5")} description={t("settings.rule5Desc")}>
+        <Row label={t("common.enabled")}>
+          <TestButton rule="quakeAlert" />
+          <Toggle label={t("common.enabled")} checked={a.quakeAlert.enabled} onChange={(v) => setA({ quakeAlert: { ...a.quakeAlert, enabled: v } })} />
+        </Row>
+        <Row label={t("settings.minMagnitude")}>
+          <Segmented value={String(a.quakeAlert.minMagnitude)} options={["4", "5", "6"].map((m) => ({ value: m, label: `M${m}+` }))} onChange={(v) => setA({ quakeAlert: { ...a.quakeAlert, minMagnitude: Number(v) } })} />
+        </Row>
+        <Row label={t("settings.radiusKm")}>
+          <Segmented value={String(a.quakeAlert.radiusKm)} options={["100", "300", "1000"].map((r) => ({ value: r, label: `${r} km` }))} onChange={(v) => setA({ quakeAlert: { ...a.quakeAlert, radiusKm: Number(v) } })} />
+        </Row>
+      </Section>
+      <Section title={t("settings.rule6")} description={t("settings.rule6Desc")}>
+        <Row label={t("common.enabled")}>
+          <TestButton rule="weatherWarning" />
+          <Toggle label={t("common.enabled")} checked={a.weatherWarning.enabled} onChange={(v) => setA({ weatherWarning: { enabled: v } })} />
+        </Row>
+      </Section>
+      <Section title={t("settings.rule7")} description={t("settings.rule7Desc")}>
+        <Row label={t("common.enabled")}>
+          <TestButton rule="eyeBreak" />
+          <Toggle label={t("common.enabled")} checked={a.eyeBreak.enabled} onChange={(v) => setA({ eyeBreak: { ...a.eyeBreak, enabled: v } })} />
+        </Row>
+        <Row label={t("settings.everyMinutes")}>
+          <Segmented value={String(a.eyeBreak.minutes)} options={["20", "30", "45", "60"].map((m) => ({ value: m, label: m }))} onChange={(v) => setA({ eyeBreak: { ...a.eyeBreak, minutes: Number(v) } })} />
         </Row>
       </Section>
       <Section title={t("settings.resetHistory")}>
