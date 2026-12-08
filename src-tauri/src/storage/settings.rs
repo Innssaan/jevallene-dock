@@ -177,6 +177,14 @@ pub const MAX_CUSTOM_CSS: usize = 32 * 1024;
 /// Current settings document revision.
 pub const SCHEMA: u32 = 10;
 
+/// Start button crop: `x` / `y` = focal point in % of the picture (0 .. 100), `zoom` 1 .. 5 around it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct StartCrop {
+    pub x: f64,
+    pub y: f64,
+    pub zoom: f64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
@@ -270,6 +278,8 @@ pub struct Settings {
     pub custom_css: String,
     /// How the picture fills the Start button: "cover" | "contain".
     pub start_button_fit: String,
+    /// Crop chosen in the Start button picture's preview (applies to "cover"); `None` = centred, no zoom.
+    pub start_button_crop: Option<StartCrop>,
     /// Dock corner radius in px (cards follow concentrically).
     pub dock_radius: f64,
     /// Liquid-glass refraction strength multiplier (0.5 .. 2, 1 = calibrated default).
@@ -339,6 +349,7 @@ impl Default for Settings {
             start_button_width: 1.0,
             custom_css: String::new(),
             start_button_fit: "cover".into(),
+            start_button_crop: None,
             dock_radius: 22.0,
             glass_refraction: 1.0,
             schema: SCHEMA,
@@ -458,6 +469,11 @@ impl Settings {
         if settings.start_button_fit != "contain" {
             settings.start_button_fit = "cover".into();
         }
+        settings.start_button_crop = settings.start_button_crop.filter(|c| c.x.is_finite() && c.y.is_finite() && c.zoom.is_finite()).map(|c| StartCrop {
+            x: c.x.clamp(0.0, 100.0),
+            y: c.y.clamp(0.0, 100.0),
+            zoom: c.zoom.clamp(1.0, 5.0),
+        });
         // Midnight Obsidian was removed (Jevallene 2.0.5): its users get the matte Obsidian Black.
         if settings.theme == "midnight" {
             settings.theme = "obsidian".into();
@@ -519,6 +535,15 @@ mod tests {
         assert_eq!(s.start_button_fit, "cover");
         let d = Settings::default();
         assert_eq!((d.start_button_image_path, d.start_button_width, d.start_button_fit.as_str()), (None, 1.0, "cover"));
+    }
+
+    #[test]
+    fn the_start_button_crop_is_kept_in_range() {
+        let (s, _) = Settings::parse(r#"{"schema":10,"startButtonCrop":{"x":140,"y":-5,"zoom":9}}"#);
+        assert_eq!(s.start_button_crop, Some(super::StartCrop { x: 100.0, y: 0.0, zoom: 5.0 }));
+        let (s, _) = Settings::parse(r#"{"schema":10,"startButtonCrop":{"x":30,"y":60,"zoom":1.5}}"#);
+        assert_eq!(s.start_button_crop, Some(super::StartCrop { x: 30.0, y: 60.0, zoom: 1.5 }));
+        assert_eq!(Settings::default().start_button_crop, None);
     }
 
     #[test]

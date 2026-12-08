@@ -14,6 +14,8 @@ export type ThemeId =
 /** Extra small · Small (`compact`, its historic id) · Medium · Large. */
 export type SizePreset = "xs" | "compact" | "medium" | "large";
 export type DockPosition = "bottom" | "top" | "left" | "right";
+/** Start button crop: focal point `x` / `y` in % of the picture, `zoom` 1..5 around it. */
+export type StartCrop = { x: number; y: number; zoom: number };
 export type TaskbarMode = "native" | "auto_hide" | "completely_hidden";
 export type Language = "fr" | "en" | "es" | "ar" | "de" | "tr" | "ja" | "pt" | "it" | "ru" | "ko" | "zh" | "nl" | "fa";
 /** « Window Animation Style » (genie.rs `Style`): "none" = instant, no transition at all. */
@@ -171,6 +173,8 @@ export interface Settings {
   customCss: string;
   /** How the picture fills the Start button. */
   startButtonFit: "cover" | "contain";
+  /** Crop from the picture's preview (cover only): focal point in % and zoom (1..5); null = centred. */
+  startButtonCrop?: StartCrop | null;
   /** Dock corner radius in px; cards stay concentric (radius − padding). */
   dockRadius: number;
   /** Liquid-glass refraction multiplier, 0.5 .. 2 (1 = calibrated). */

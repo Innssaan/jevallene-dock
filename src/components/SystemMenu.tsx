@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   Bluetooth,
   ImagePlus,
+  Crop,
   ChevronRight,
   LayoutGrid,
   EthernetPort,
@@ -58,7 +59,9 @@ import { useHub } from "../engine/DataHub";
 import { clamp } from "../lib/format";
 import { APP_ICON_THEMES, appIconUrl, ICON_TILE_BACKGROUND, THEMES } from "../engine/ThemeEngine";
 import { JevalleneMark } from "./JevalleneMark";
-import type { AppHit, BtDevice, ThemeId, WifiNetwork } from "../types/jevallene";
+import { StartCropDialog } from "./StartCrop";
+import { cropStyle } from "../lib/startCrop";
+import type { AppHit, BtDevice, StartCrop, ThemeId, WifiNetwork } from "../types/jevallene";
 
 /** Icons share one stroke weight across the button and the menu. */
 const STROKE = 1.75;
@@ -833,22 +836,35 @@ export function WindowsButton() {
 
   const fail = (message: string) =>
     void ipc.pushToast({ id: "start-button-image", kind: "system", title: t("startbtn.change"), subtitle: message }).catch(() => undefined);
-  const upload = async (file: File) => {
+  // A picked file is only previewed (object URL) until « Save » in the crop dialog; then it is stored with its crop.
+  const [cropping, setCropping] = useState<{ src: string; file?: File; ext?: string } | null>(null);
+  const crop = settings?.startButtonCrop ?? null;
+  const upload = (file: File) => {
     const ext = EXTENSIONS[file.type];
     if (!ext) return fail(t("frame.badType"));
+    setCropping({ src: URL.createObjectURL(file), file, ext });
+  };
+  const closeCrop = () => {
+    if (cropping?.file) URL.revokeObjectURL(cropping.src);
+    setCropping(null);
+  };
+  const applyCrop = async (next: StartCrop) => {
+    const pending = cropping;
+    closeCrop();
     try {
-      const name = await ipc.mediaFrameSave(new Uint8Array(await file.arrayBuffer()), ext, image);
-      await patchSettings((s) => ({ ...s, startButtonImagePath: name }));
+      const name = pending?.file && pending.ext ? await ipc.mediaFrameSave(new Uint8Array(await pending.file.arrayBuffer()), pending.ext, image) : image;
+      await patchSettings((s) => ({ ...s, startButtonImagePath: name, startButtonFit: "cover", startButtonCrop: next }));
     } catch (e) {
       fail(errorMessage(e));
     }
   };
   const reset = () => {
     if (image) void ipc.mediaFrameDelete(image).catch(() => undefined);
-    void patchSettings((s) => ({ ...s, startButtonImagePath: null }));
+    void patchSettings((s) => ({ ...s, startButtonImagePath: null, startButtonCrop: null }));
   };
   const menuItems: MenuItem[] = [
     { id: "image", label: t("startbtn.change"), icon: ImagePlus, onSelect: () => fileRef.current?.click() },
+    ...(url ? [{ id: "crop", label: t("startbtn.crop"), icon: Crop, onSelect: () => setCropping({ src: url }) }] : []),
     { id: "cover", label: t("frame.cover"), checked: shown !== null && fit === "cover", disabled: !shown, separatorBefore: true, onSelect: () => void patchSettings((s) => ({ ...s, startButtonFit: "cover" })) },
     { id: "contain", label: t("frame.contain"), checked: shown !== null && fit === "contain", disabled: !shown, onSelect: () => void patchSettings((s) => ({ ...s, startButtonFit: "contain" })) },
     ...(url ? [{ id: "reset", label: t("startbtn.reset"), icon: RotateCcw, separatorBefore: true, onSelect: reset }] : []),
@@ -885,7 +901,7 @@ export function WindowsButton() {
           // « Mode économie »: an animated picture plays only under the pointer, like the Image Frame.
           <StillFrame url={shown} fit={fit} ratio={ratio} />
         ) : (
-          <img src={shown} alt="" draggable={false} className="absolute inset-0 h-full w-full" style={{ objectFit: fit, padding: fit === "contain" ? 3 : 0 }} />
+          <img src={shown} alt="" draggable={false} className="absolute inset-0 h-full w-full" style={fit === "cover" && url ? cropStyle(crop) : { objectFit: fit, padding: fit === "contain" ? 3 : 0 }} />
         )}
         {!sideDock && (
           // Drag this edge to widen / narrow the button, like resizing a widget.
@@ -905,6 +921,9 @@ export function WindowsButton() {
         }}
       />
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems} preferUp={position === "bottom"} onClose={() => setMenu(null)} />}
+      {cropping && (
+        <StartCropDialog anchor={ref} src={cropping.src} ratio={ratio} initial={cropping.file ? null : crop} onCancel={closeCrop} onApply={(c) => void applyCrop(c)} />
+      )}
       <Popover anchor={ref} open={open} onClose={() => setOpen(false)} width={MENU_WIDTH} surface={SURFACE} testId="system-menu-popover">
         {glass && <MenuGlass />}
         <div className="relative">
