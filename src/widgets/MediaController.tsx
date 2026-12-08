@@ -62,6 +62,9 @@ export function MiniPlayer() {
   const { t } = useI18n();
   const media = useMedia();
   const lyrics = useLyrics(media);
+  // Spotify with lyrics: at rest the pill is all lyrics; the pointer (or keyboard focus) brings the controls back.
+  const [hover, setHover] = useState(false);
+  const full = lyrics.has && !hover;
   const height = lyrics.has ? MINI_H_LYRICS : MINI_H;
   const heightRef = useRef(height);
   heightRef.current = height;
@@ -153,6 +156,10 @@ export function MiniPlayer() {
         color: "#fff",
         transition: "border-color 600ms ease, box-shadow 600ms ease",
       }}
+      onPointerEnter={() => setHover(true)}
+      onPointerLeave={() => setHover(false)}
+      onFocusCapture={() => setHover(true)}
+      onBlurCapture={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setHover(false)}
       onDoubleClick={(e) => !(e.target as Element).closest("button") && attach()}
       onMouseDown={(e) => {
         if (e.button === 0 && e.detail === 1 && !(e.target as Element).closest("button")) void getCurrentWindow().startDragging();
@@ -171,6 +178,24 @@ export function MiniPlayer() {
       )}
       {/* Keeps white text readable over any cover. */}
       <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(90deg, rgb(10 10 14 / 0.25), rgb(10 10 14 / 0.55))" }} />
+      {lyrics.has && (
+        // Full lyrics at rest: the last line faint, the line being sung large (two lines max), the next one dimmed.
+        <div
+          aria-live="off"
+          className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 px-4 text-center leading-snug"
+          style={{ opacity: full ? 1 : 0, transition: "opacity 180ms ease", textShadow: "0 1px 3px rgb(0 0 0 / 0.6)" }}
+        >
+          <div className="w-full truncate text-[11px]" style={{ color: "rgb(255 255 255 / 0.4)" }}>{lyrics.prev ?? "\u00A0"}</div>
+          <div key={lyrics.line ?? "~"} className="lb-lyric line-clamp-2 w-full text-[16px] font-bold">
+            {lyrics.line ?? "\u266A"}
+          </div>
+          <div className="w-full truncate text-[11.5px]" style={{ color: "rgb(255 255 255 / 0.55)" }}>{lyrics.next ?? "\u00A0"}</div>
+        </div>
+      )}
+      <div
+        className="relative flex min-h-0 flex-1 flex-col"
+        style={{ opacity: full ? 0 : 1, pointerEvents: full ? "none" : undefined, transition: "opacity 180ms ease" }}
+      >
       <div className="relative flex h-[58px] w-full shrink-0 items-center gap-2.5">
       <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-[8px]" style={{ background: "rgb(255 255 255 / 0.08)" }}>
         {media.thumbnail ? <img src={media.thumbnail} alt="" className="h-full w-full object-cover" draggable={false} /> : <Music size={18} opacity={0.6} />}
@@ -205,6 +230,7 @@ export function MiniPlayer() {
           )}
         </div>
       )}
+      </div>
       <button
         className="absolute end-1 top-1 flex h-4 w-4 items-center justify-center rounded-full border-none p-0 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
         style={{ background: "rgb(255 255 255 / 0.18)", color: "#fff" }}

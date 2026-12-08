@@ -28,6 +28,8 @@ export type LyricsNow = {
   line: string | null;
   /** The next non-empty line, for a dimmed preview. */
   next: string | null;
+  /** The last non-empty line before the current one, dimmed above it in the full lyrics view. */
+  prev: string | null;
 };
 
 /** Lyrics for the playing Spotify track, following its position. Ticks (250 ms) only while it plays with lyrics. */
@@ -49,11 +51,12 @@ export function useLyrics(media: MediaState, enabled = true): LyricsNow {
   const playing = media.status === "Playing";
   const has = active && lines.length > 0;
   const now = useNow(has && playing ? 250 : 0);
-  if (!has) return { has: false, line: null, next: null };
+  if (!has) return { has: false, line: null, next: null, prev: null };
   const elapsed = playing && media.positionAt > 0 ? Math.max(0, now - media.positionAt) : 0;
   const i = lineAt(lines, media.positionMs + elapsed);
   const next = lines.slice(i + 1).find((l) => l.text)?.text ?? null;
-  return { has, line: playing && i >= 0 && lines[i].text ? lines[i].text : null, next };
+  const prev = lines.slice(0, Math.max(0, i)).reverse().find((l) => l.text)?.text ?? null;
+  return { has, line: playing && i >= 0 && lines[i].text ? lines[i].text : null, next, prev };
 }
 
 /** The lyric line being sung now (Spotify, playing, LRCLIB has timings), else null. */
