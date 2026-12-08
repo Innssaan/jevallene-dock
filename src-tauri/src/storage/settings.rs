@@ -175,7 +175,7 @@ pub const MAX_DOCK_OFFSET: f64 = 48.0;
 pub const MAX_CUSTOM_CSS: usize = 32 * 1024;
 
 /// Current settings document revision.
-pub const SCHEMA: u32 = 8;
+pub const SCHEMA: u32 = 9;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -195,7 +195,7 @@ pub struct Settings {
     /// While a fullscreen app has the dock hidden, a cursor resting still at the docked edge (no
     /// button held) for 650 ms peeks the dock. Off by default: aim flicks must never reveal it.
     pub fullscreen_dwell_reveal: bool,
-    /// « Masquer automatiquement le dock »: slide away when the cursor leaves, reveal at the screen edge. On for new installs.
+    /// « Masquer automatiquement le dock »: slide away when the cursor leaves, reveal at the screen edge. Off by default.
     pub auto_hide_dock: bool,
     /// « Dock sur tous les écrans »: an extra dock on every other monitor. On by default.
     pub dock_all_monitors: bool,
@@ -302,7 +302,7 @@ impl Default for Settings {
             hide_on_fullscreen: true,
             desktop_only: false,
             fullscreen_dwell_reveal: false,
-            auto_hide_dock: true,
+            auto_hide_dock: false,
             dock_all_monitors: true,
             glass_all_monitors: false,
             macos_window_animation: true,
@@ -330,9 +330,9 @@ impl Default for Settings {
             win_key_search: false,
             win_key_menu: true, // on by default
             search_hotkey: false,
-            window_overlap: "float".into(),
+            window_overlap: "reserve".into(),
             dock_offset: DEFAULT_DOCK_OFFSET,
-            full_width: false,
+            full_width: true,
             bar_outline: true,
             time_format: "auto".into(),
             start_button_image_path: None,
@@ -430,6 +430,14 @@ impl Settings {
             // A choice made after that, the emergency hotkey included, is kept.
             settings.taskbar_mode = "completely_hidden".into();
         }
+        if stored < 9 {
+            // Revision 9 (Jevallene 1.0): behave like the Windows taskbar. A full-width bar that stays on screen and
+            // keeps maximized windows above it; only a fullscreen game or video in front hides it (`hide_on_fullscreen`).
+            settings.auto_hide_dock = false;
+            settings.window_overlap = "reserve".into();
+            settings.full_width = true;
+            settings.hide_on_fullscreen = true;
+        }
         settings.glass_frost_level = if settings.glass_frost_level.is_finite() { settings.glass_frost_level.clamp(0.0, 1.0) } else { DEFAULT_FROST_LEVEL };
         settings.dock_radius = if settings.dock_radius.is_finite() { settings.dock_radius.clamp(8.0, 34.0) } else { 22.0 };
         settings.glass_refraction = if settings.glass_refraction.is_finite() { settings.glass_refraction.clamp(0.5, 2.0) } else { 1.0 };
@@ -522,19 +530,30 @@ mod tests {
     #[test]
     fn dock_offset_and_overlap_are_clamped_and_reserve_needs_a_dock_that_stays() {
         let d = Settings::default();
-        assert_eq!((d.dock_offset, d.window_overlap.as_str(), d.search_hotkey), (10.0, "float", false));
-        let (s, _) = Settings::parse(r#"{"schema":8,"dockOffset":99,"windowOverlap":"half","autoHideDock":false}"#);
+        assert_eq!((d.dock_offset, d.window_overlap.as_str(), d.search_hotkey), (10.0, "reserve", false));
+        assert!(d.reserves_space() && d.full_bar() && d.hide_on_fullscreen, "a taskbar-like dock by default");
+        let (s, _) = Settings::parse(r#"{"schema":9,"dockOffset":99,"windowOverlap":"half","autoHideDock":false}"#);
         assert_eq!((s.dock_offset, s.window_overlap.as_str()), (48.0, "float"));
         assert!(!s.reserves_space());
-        let (s, _) = Settings::parse(r#"{"schema":8,"dockOffset":-3,"windowOverlap":"reserve","autoHideDock":false}"#);
+        let (s, _) = Settings::parse(r#"{"schema":9,"dockOffset":-3,"windowOverlap":"reserve","autoHideDock":false}"#);
         assert_eq!(s.dock_offset, 0.0);
         assert!(s.reserves_space());
-        let (s, _) = Settings::parse(r#"{"schema":8,"windowOverlap":"reserve","autoHideDock":true}"#);
+        let (s, _) = Settings::parse(r#"{"schema":9,"windowOverlap":"reserve","autoHideDock":true}"#);
         assert!(!s.reserves_space(), "an auto-hiding dock never keeps a band of the screen");
-        let (s, _) = Settings::parse(r#"{"schema":8,"timeFormat":"24h"}"#);
+        let (s, _) = Settings::parse(r#"{"schema":9,"timeFormat":"24h"}"#);
         assert_eq!(s.time_format, "24h");
-        let (s, _) = Settings::parse(r#"{"schema":8,"timeFormat":"25h"}"#);
+        let (s, _) = Settings::parse(r#"{"schema":9,"timeFormat":"25h"}"#);
         assert_eq!((s.time_format.as_str(), d.time_format.as_str()), ("auto", "auto"));
+    }
+
+    #[test]
+    fn older_documents_become_taskbar_like_once() {
+        let (s, changed) = Settings::parse(r#"{"schema":8,"autoHideDock":true,"windowOverlap":"float","fullWidth":false,"hideOnFullscreen":false}"#);
+        assert!(changed);
+        assert!(!s.auto_hide_dock && s.reserves_space() && s.full_bar() && s.hide_on_fullscreen);
+        // A choice made after revision 9 is kept.
+        let (s, changed) = Settings::parse(r#"{"schema":9,"autoHideDock":true,"windowOverlap":"float","fullWidth":false}"#);
+        assert!(!changed && s.auto_hide_dock && !s.full_bar());
     }
 
     #[test]
@@ -632,11 +651,11 @@ mod tests {
         let (s, _) = Settings::parse(r#"{"schema":5,"glassFrostLevel":0.45}"#);
         assert_eq!(s.glass_frost_level, 0.45);
         // A current document keeps its level (clamped) and theme.
-        let (s, changed) = Settings::parse(r#"{"schema":8,"theme":"white","glassFrostLevel":3.0}"#);
+        let (s, changed) = Settings::parse(r#"{"schema":9,"theme":"white","glassFrostLevel":3.0}"#);
         assert!(!changed);
         assert_eq!((s.theme.as_str(), s.glass_frost_level), ("white", 1.0));
         // The removed Midnight Obsidian theme loads as Obsidian Black.
-        assert_eq!(Settings::parse(r#"{"schema":8,"theme":"midnight"}"#).0.theme, "obsidian");
+        assert_eq!(Settings::parse(r#"{"schema":9,"theme":"midnight"}"#).0.theme, "obsidian");
         assert!(!s.uses_glass_capture());
     }
 
