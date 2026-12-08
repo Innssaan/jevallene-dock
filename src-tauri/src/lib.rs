@@ -248,6 +248,7 @@ pub fn run() {
             commands::set_keyboard_layout,
             commands::get_providers,
             commands::refresh_provider,
+            commands::lyrics_synced,
             commands::set_secret,
             commands::get_secret_names,
             commands::geocode_city,

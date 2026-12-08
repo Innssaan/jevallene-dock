@@ -140,5 +140,19 @@ export function useLocalState<T>(key: string, initial: T): [T, (v: T | ((p: T) =
       return next;
     });
   };
+  // The same widget on another monitor's dock wrote it: follow, so every screen shows one state.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== key || e.storageArea !== window.localStorage) return;
+      try {
+        setValue(e.newValue ? (JSON.parse(e.newValue) as T) : initial);
+      } catch {
+        /* a malformed value is ignored */
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `initial` is a literal per call site
+  }, [key]);
   return [value, set];
 }

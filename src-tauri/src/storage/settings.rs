@@ -175,7 +175,7 @@ pub const MAX_DOCK_OFFSET: f64 = 48.0;
 pub const MAX_CUSTOM_CSS: usize = 32 * 1024;
 
 /// Current settings document revision.
-pub const SCHEMA: u32 = 9;
+pub const SCHEMA: u32 = 10;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -200,7 +200,7 @@ pub struct Settings {
     /// « Dock sur tous les écrans »: an extra dock on every other monitor. On by default.
     pub dock_all_monitors: bool,
     /// « Verre liquide sur tous les écrans »: extra docks get their own live capture (one more desktop
-    /// duplication and thread per extra screen, so more CPU / RAM). Off by default: they paint the theme surface.
+    /// duplication and thread per extra screen, so more CPU / RAM). On by default so every screen's dock looks the same.
     pub glass_all_monitors: bool,
     /// macOS genie on dock minimize / restore; off = Windows' own window animation.
     pub macos_window_animation: bool,
@@ -304,7 +304,7 @@ impl Default for Settings {
             fullscreen_dwell_reveal: false,
             auto_hide_dock: false,
             dock_all_monitors: true,
-            glass_all_monitors: false,
+            glass_all_monitors: true,
             macos_window_animation: true,
             window_animation_style: "genie".into(),
             window_animation_speed: "normal".into(),
@@ -438,6 +438,10 @@ impl Settings {
             settings.full_width = true;
             settings.hide_on_fullscreen = true;
         }
+        if stored < 10 {
+            // Revision 10: every monitor's dock matches the main one, live liquid glass included.
+            settings.glass_all_monitors = true;
+        }
         settings.glass_frost_level = if settings.glass_frost_level.is_finite() { settings.glass_frost_level.clamp(0.0, 1.0) } else { DEFAULT_FROST_LEVEL };
         settings.dock_radius = if settings.dock_radius.is_finite() { settings.dock_radius.clamp(8.0, 34.0) } else { 22.0 };
         settings.glass_refraction = if settings.glass_refraction.is_finite() { settings.glass_refraction.clamp(0.5, 2.0) } else { 1.0 };
@@ -553,7 +557,10 @@ mod tests {
         assert!(!s.auto_hide_dock && s.reserves_space() && s.full_bar() && s.hide_on_fullscreen);
         // A choice made after revision 9 is kept.
         let (s, changed) = Settings::parse(r#"{"schema":9,"autoHideDock":true,"windowOverlap":"float","fullWidth":false}"#);
-        assert!(!changed && s.auto_hide_dock && !s.full_bar());
+        assert!(s.auto_hide_dock && !s.full_bar());
+        assert!(changed && s.glass_all_monitors, "revision 10 turns live glass on for every screen");
+        let (s, changed) = Settings::parse(r#"{"schema":10,"glassAllMonitors":false}"#);
+        assert!(!changed && !s.glass_all_monitors, "a later choice is kept");
     }
 
     #[test]
@@ -651,7 +658,7 @@ mod tests {
         let (s, _) = Settings::parse(r#"{"schema":5,"glassFrostLevel":0.45}"#);
         assert_eq!(s.glass_frost_level, 0.45);
         // A current document keeps its level (clamped) and theme.
-        let (s, changed) = Settings::parse(r#"{"schema":9,"theme":"white","glassFrostLevel":3.0}"#);
+        let (s, changed) = Settings::parse(r#"{"schema":10,"theme":"white","glassFrostLevel":3.0}"#);
         assert!(!changed);
         assert_eq!((s.theme.as_str(), s.glass_frost_level), ("white", 1.0));
         // The removed Midnight Obsidian theme loads as Obsidian Black.

@@ -747,6 +747,12 @@ pub fn set_keyboard_layout(hkl: i64) -> Result<(), String> {
 // Providers & secrets
 // ---------------------------------------------------------------------------------------------
 
+/// Timed lyrics (LRC text) for the playing track from LRCLIB, `None` when it has none.
+#[tauri::command]
+pub async fn lyrics_synced(track: String, artist: String, album: String, duration_s: u32) -> Result<Option<String>, String> {
+    crate::providers::lyrics::synced(&track, &artist, &album, duration_s).await
+}
+
 #[tauri::command]
 pub fn get_providers() -> Vec<ProviderResult> {
     api_poller::snapshot()

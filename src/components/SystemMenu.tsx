@@ -56,7 +56,8 @@ import { useRadios } from "../widgets/SystemWidgets";
 import { EXTENSIONS, StillFrame, mayAnimate } from "../widgets/MediaFrameWidget";
 import { useHub } from "../engine/DataHub";
 import { clamp } from "../lib/format";
-import { APP_ICON_THEMES, appCapsuleUrl, appIconUrl, ICON_TILE_BACKGROUND, THEMES } from "../engine/ThemeEngine";
+import { APP_ICON_THEMES, appIconUrl, ICON_TILE_BACKGROUND, THEMES } from "../engine/ThemeEngine";
+import { JevalleneMark } from "./JevalleneMark";
 import type { AppHit, BtDevice, ThemeId, WifiNetwork } from "../types/jevallene";
 
 /** Icons share one stroke weight across the button and the menu. */
@@ -81,35 +82,6 @@ const SURFACE: CSSProperties = {
 };
 
 type PowerKind = "lock" | "sleep" | "restart" | "shutdown";
-
-/** Jevallene "Liquid-Glass Capsule" mark (same design as the app icon, public/favicon.svg): one floating
- *  horizontal glass pill with a bright top rim, a soft inner highlight and a faint warm prism along its lower
- *  edge. Follows the text color, so it turns graphite on the light theme. */
-export function BrandGlyph() {
-  return (
-    <svg viewBox="0 0 24 12" aria-hidden style={{ width: "70%", height: "auto", overflow: "visible" }}>
-      <defs>
-        <linearGradient id="lb-cap-body" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" style={{ stopColor: "var(--lb-text)", stopOpacity: 0.24 }} />
-          <stop offset="100%" style={{ stopColor: "var(--lb-text)", stopOpacity: 0.07 }} />
-        </linearGradient>
-        <linearGradient id="lb-cap-rim" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" style={{ stopColor: "var(--lb-text)", stopOpacity: 0.95 }} />
-          <stop offset="55%" style={{ stopColor: "var(--lb-text)", stopOpacity: 0.32 }} />
-          <stop offset="100%" style={{ stopColor: "var(--lb-text)", stopOpacity: 0.6 }} />
-        </linearGradient>
-        <linearGradient id="lb-cap-prism" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="15%" stopColor="#ffb86b" stopOpacity="0" />
-          <stop offset="50%" stopColor="#ffd9a0" stopOpacity="0.85" />
-          <stop offset="85%" stopColor="#9fdcff" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <rect x="0.6" y="0.6" width="22.8" height="10.8" rx="5.4" fill="url(#lb-cap-body)" stroke="url(#lb-cap-rim)" strokeWidth="1.1" />
-      <rect x="3" y="2.3" width="18" height="3.6" rx="1.8" fill="#fff" fillOpacity="0.26" />
-      <path d="M6.5 11.15H17.5" stroke="url(#lb-cap-prism)" strokeWidth="0.9" strokeLinecap="round" />
-    </svg>
-  );
-}
 
 /** One app in the « Épinglé » grid / search results: icon over a two-line-max name, like Start. */
 function AppCell({ name, iconKey, onClick, onContextMenu, active, testId }: { name: string; iconKey: string; onClick: (e: React.MouseEvent) => void; onContextMenu: (e: React.MouseEvent) => void; active?: boolean; testId: string }) {
@@ -904,13 +876,11 @@ export function WindowsButton() {
         onPointerEnter={() => setHover(true)}
         onPointerLeave={() => setHover(false)}
       >
-        {!shown ? (
-          // The mark keeps its square-tile size when the button is stretched.
-          <span className="flex aspect-square h-full shrink-0 items-center justify-center">
-            <BrandGlyph />
+        {!shown || !url ? (
+          // The animated mark keeps its square-tile size when the button is stretched; ink on the pale icon tiles.
+          <span className="flex aspect-square h-full shrink-0 items-center justify-center" style={{ color: !shown ? "var(--lb-text)" : iconTheme === "beige" || iconTheme === "frost" ? "#2b3040" : "#ffffff" }}>
+            <JevalleneMark size="64%" still={eco || hidden} />
           </span>
-        ) : !url ? (
-          <img src={appCapsuleUrl(iconTheme ?? undefined)} alt="" draggable={false} className="aspect-square h-full shrink-0" />
         ) : hidden ? null : eco && !hover && mayAnimate(shown) ? (
           // « Mode économie »: an animated picture plays only under the pointer, like the Image Frame.
           <StillFrame url={shown} fit={fit} ratio={ratio} />

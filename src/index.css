@@ -1927,3 +1927,15 @@ html[data-eco="true"] .lb-frame-preset {
 .lb-frame-resize:active::after {
   opacity: 1;
 }
+
+/* Spotify lyric line (MediaController / mini player): each new line rises in once, no looping animation. */
+.lb-lyric {
+  animation: lb-lyric-in 260ms ease-out both;
+}
+@keyframes lb-lyric-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lb-lyric { animation: none; }
+}

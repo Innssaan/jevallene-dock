@@ -16,6 +16,7 @@ import { clamp, formatClock } from "../lib/format";
 import { broadcast, errorMessage, ipc, subscribe } from "../lib/ipc";
 import { useAmbientColors } from "../lib/useAmbient";
 import { useMedia, useNow, usePreview } from "../lib/hooks";
+import { useLyricLine } from "../lib/useLyrics";
 import type { AppAudio, MediaState, WidgetProps } from "../types/jevallene";
 import { wheelStep } from "./VolumeWidget";
 import { exeKey } from "../lib/dockApps";
@@ -121,6 +122,7 @@ export function MiniPlayer() {
   }, []);
   const run = (action: "toggle" | "next" | "previous") => void ipc.mediaCommand(action).catch(() => undefined);
   const playing = media.status === "Playing";
+  const lyric = useLyricLine(media);
   // Tinted by the cover: its blurred picture fills the pill (bright while playing, dimmed when paused) and
   // its dominant colour lights the rim.
   const [tint] = useAmbientColors(true);
@@ -158,7 +160,9 @@ export function MiniPlayer() {
       </div>
       <div className="relative min-w-0 flex-1 leading-tight" style={{ textShadow: "0 1px 2px rgb(0 0 0 / 0.5)" }}>
         <div className="truncate text-[13px] font-semibold">{media.title || t("media.notPlaying")}</div>
-        <div className="truncate text-[11.5px]" style={{ color: "rgb(255 255 255 / 0.6)" }}>{media.artist}</div>
+        <div key={lyric ?? ""} className={`truncate text-[11.5px]${lyric ? " lb-lyric" : ""}`} style={{ color: lyric ? "rgb(255 255 255 / 0.92)" : "rgb(255 255 255 / 0.6)" }}>
+          {lyric ?? media.artist}
+        </div>
       </div>
       {/* Transport keeps its left-to-right order in Arabic too (the icons are not mirrored). */}
       <div dir="ltr" className="flex shrink-0 items-center gap-2.5">
@@ -343,6 +347,7 @@ export function MediaController({ span }: WidgetProps) {
   const { onWheel, badge } = useSourceVolume(media, setError);
   const playing = media.status === "Playing";
   const idle = !media.available || !media.title;
+  const lyric = useLyricLine(media, !preview && span !== "1x1");
   // Idle: the artwork launches Liner. Playing: a click on the tile opens the large-cover flyout.
   const artOpensLiner = !preview && idle;
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -470,7 +475,12 @@ export function MediaController({ span }: WidgetProps) {
     <div className="min-w-0 flex-1 leading-tight">
       <div className="truncate font-semibold">{media.title}</div>
       <div className="flex min-w-0 items-center gap-1" style={{ fontSize: "var(--lb-small)" }}>
-        <span className="truncate lb-muted">{secondLine}</span>
+        {lyric ? (
+          // Spotify + LRCLIB: the line being sung replaces the artist while it plays (KIVRA notch style).
+          <span key={lyric} className="lb-lyric truncate font-medium">{lyric}</span>
+        ) : (
+          <span className="truncate lb-muted">{secondLine}</span>
+        )}
         {media.isLiner && span !== "1x1" && <LinerPill />}
       </div>
     </div>

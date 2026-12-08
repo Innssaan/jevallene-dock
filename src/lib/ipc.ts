@@ -175,6 +175,9 @@ export const ipc = {
   powerAction: (action: "lock" | "sleep" | "restart" | "shutdown") => invoke<void>("power_action", { action }),
 
   getProviders: () => invoke<ProviderResult[]>("get_providers"),
+  /** LRC text of the track from LRCLIB, `null` when it has no timed lyrics. */
+  lyricsSynced: (track: string, artist: string, album: string, durationS: number) =>
+    invoke<string | null>("lyrics_synced", { track, artist, album, durationS }),
   refreshProvider: (id: ProviderId) => invoke<ProviderResult>("refresh_provider", { id }),
   setSecret: (name: string, value: string) => invoke<string[]>("set_secret", { name, value }),
   getSecretNames: () => invoke<string[]>("get_secret_names"),

@@ -7,6 +7,7 @@
 
 import { AppWindow, Gamepad2, Menu } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
+import { JevalleneMark } from "./JevalleneMark";
 import { LiquidGlassToggle } from "./LiquidGlassToggle";
 import { APP_ICON_THEMES, appIconUrl, SIZES, SIZE_ORDER, THEMES } from "../engine/ThemeEngine";
 import { I18nProvider, LANGUAGES, useI18n, type TranslationKey } from "../i18n";
@@ -78,7 +79,7 @@ function Wizard({ s, onLanguage }: { s: Settings; onLanguage: (id: Language) => 
     <div className="flex h-full w-full p-3">
       <main className="lb-glass-rim relative flex h-full w-full flex-col overflow-hidden rounded-[32px] px-8 pb-6 pt-5" style={cardStyle}>
         <header data-tauri-drag-region className="flex items-center gap-2">
-          <img src={appIconUrl(s.theme)} alt="" width={24} height={24} className="rounded-[7px]" draggable={false} />
+          <JevalleneMark size={24} />
           <span data-tauri-drag-region className="flex-1 text-[14px] font-bold tracking-tight">
             Jevallene
           </span>
