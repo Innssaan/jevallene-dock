@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  Region,
   UsbDrive,
   AccountStatus,
   AppEntry,
@@ -54,6 +55,7 @@ export const ipc = {
   updateSettings: (settings: Settings) => invoke<Settings>("update_settings", { settings }),
   getDockLayout: () => invoke<DockLayout>("get_dock_layout"),
   geocodeCity: (query: string, language: string) => invoke<GeoPlace[]>("geocode_city", { query, language }),
+  weatherRegions: (parent: string) => invoke<Region[]>("weather_regions", { parent }),
   searchMawaqitMosques: (query: string) => invoke<Mosque[]>("search_mawaqit_mosques", { query }),
   notifyNative: (title: string, body: string) => invoke<void>("notify_native", { title, body }),
   addLocalEvent: (title: string, start: string, end: string) => invoke<void>("add_local_event", { title, start, end }),

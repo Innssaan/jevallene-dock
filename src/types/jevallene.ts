@@ -17,7 +17,7 @@ export type DockPosition = "bottom" | "top" | "left" | "right";
 /** Start button crop: focal point `x` / `y` in % of the picture, `zoom` 1..5 around it. */
 export type StartCrop = { x: number; y: number; zoom: number };
 export type TaskbarMode = "native" | "auto_hide" | "completely_hidden";
-export type Language = "fr" | "en" | "es" | "ar" | "de" | "tr" | "ja" | "pt" | "it" | "ru" | "ko" | "zh" | "nl" | "fa";
+export type Language = "fr" | "en" | "es" | "ar" | "de" | "tr" | "ja" | "pt" | "it" | "ru" | "ko" | "zh" | "nl" | "fa" | "id";
 /** « Window Animation Style » (genie.rs `Style`): "none" = instant, no transition at all. */
 export type WindowAnimationStyle = "genie" | "pop" | "glide" | "windows" | "none";
 /** Genie length preset: fast 190 ms, normal 260 ms, smooth 340 ms (other styles scale with it). */
@@ -89,6 +89,8 @@ export interface ProviderSettings {
   weatherLongitude: number;
   weatherCity: string;
   weatherFahrenheit: boolean;
+  /** BMKG village code (adm4); set = forecast from BMKG, empty = Open-Meteo. */
+  weatherBmkgCode?: string;
   revenueGoal: number;
   deepseekBudget: number;
   grokBudget: number;
@@ -175,6 +177,8 @@ export interface Settings {
   startButtonFit: "cover" | "contain";
   /** Crop from the picture's preview (cover only): focal point in % and zoom (1..5); null = centred. */
   startButtonCrop?: StartCrop | null;
+  /** Spotify tile in the bar: lyrics only at rest, controls on hover. */
+  mediaLyricsAtRest?: boolean;
   /** Dock corner radius in px; cards stay concentric (radius − padding). */
   dockRadius: number;
   /** Liquid-glass refraction multiplier, 0.5 .. 2 (1 = calibrated). */
@@ -419,6 +423,14 @@ export interface WeatherData {
   hourly: WeatherHour[];
   /** 7 days, today first. */
   daily?: WeatherDay[];
+  /** "BMKG" when the forecast comes from BMKG (its terms ask for the source to be shown). */
+  source?: string;
+}
+
+/** An Indonesian administrative area (Kemendagri code), for the BMKG picker. */
+export interface Region {
+  code: string;
+  name: string;
 }
 
 export interface WeatherDay {

@@ -15,8 +15,8 @@ import { useI18n } from "../i18n";
 import { clamp, formatClock } from "../lib/format";
 import { broadcast, errorMessage, ipc, subscribe } from "../lib/ipc";
 import { useAmbientColors } from "../lib/useAmbient";
-import { useMedia, useNow, usePreview } from "../lib/hooks";
-import { useLyricLine, useLyrics } from "../lib/useLyrics";
+import { useMedia, useNow, usePreview, useSettings } from "../lib/hooks";
+import { useLyrics } from "../lib/useLyrics";
 import type { AppAudio, MediaState, WidgetProps } from "../types/jevallene";
 import { wheelStep } from "./VolumeWidget";
 import { exeKey } from "../lib/dockApps";
@@ -402,7 +402,11 @@ export function MediaController({ span }: WidgetProps) {
   const { onWheel, badge } = useSourceVolume(media, setError);
   const playing = media.status === "Playing";
   const idle = !media.available || !media.title;
-  const lyric = useLyricLine(media, !preview && span !== "1x1");
+  const lyrics = useLyrics(media, !preview && span !== "1x1");
+  const lyric = lyrics.line;
+  // Settings « Lyrics at rest »: the tile shows only the lyrics until the pointer (or focus) is on it.
+  const atRest = !!useSettings()?.mediaLyricsAtRest;
+  const restLyrics = lyrics.has && atRest;
   // Idle: the artwork launches Liner. Playing: a click on the tile opens the large-cover flyout.
   const artOpensLiner = !preview && idle;
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -545,6 +549,17 @@ export function MediaController({ span }: WidgetProps) {
   // The seek bar runs along the card's bottom edge: lift the centred title / artist off it (#15, compact sizes).
   const aboveSeek = seekBar ? " pb-[5px]" : "";
   const title = error ?? `${media.title} · ${secondLine} · ${state}\n${t("media.wheelHint")}`;
+  const restClass = restLyrics ? " group" : "";
+  const controlsClass = restLyrics ? " opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100" : "";
+  const restView = restLyrics && (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-3 text-center leading-tight transition-opacity duration-150 group-hover:opacity-0 group-focus-within:opacity-0"
+    >
+      <div key={lyric ?? "~"} className="lb-lyric w-full truncate font-semibold">{lyric ?? "♪"}</div>
+      {lyrics.next && <div className="w-full truncate lb-muted" style={{ fontSize: "var(--lb-small)" }}>{lyrics.next}</div>}
+    </div>
+  );
 
   const flyout = (
     <Popover anchor={cardRef} open={open} onClose={() => setOpen(false)} width={280} testId="media-flyout">
@@ -578,7 +593,7 @@ export function MediaController({ span }: WidgetProps) {
   if (media.thumbnail) {
     return (
       <>
-      <WidgetCard span={span} title={title} onWheel={onWheel} onClick={toggle} cardRef={cardRef} padded={false} className="lb-media-cover cursor-pointer ps-3 pe-2">
+      <WidgetCard span={span} title={title} onWheel={onWheel} onClick={toggle} cardRef={cardRef} padded={false} className={`lb-media-cover cursor-pointer ps-3 pe-2${restClass}`}>
         <CoverArt src={media.thumbnail} />
         <div aria-hidden className="lb-cover-scrim" />
         {artOpensLiner && (
@@ -593,10 +608,11 @@ export function MediaController({ span }: WidgetProps) {
           />
         )}
         {/* Clicks fall through to the artwork button except on the transport controls. */}
-        <div className={`pointer-events-none relative flex h-full w-full min-w-0 items-center gap-2${aboveSeek}`}>
+        <div className={`pointer-events-none relative flex h-full w-full min-w-0 items-center gap-2${aboveSeek}${controlsClass}`}>
           {meta}
           {transport}
         </div>
+        {restView}
         {seekBar}
         <VolumeBadge badge={badge} />
       </WidgetCard>
@@ -607,12 +623,13 @@ export function MediaController({ span }: WidgetProps) {
 
   return (
     <>
-    <WidgetCard span={span} title={title} onWheel={onWheel} onClick={toggle} cardRef={cardRef} padded={false} className="cursor-pointer ps-1 pe-2">
-      <div className={`flex h-full w-full items-center gap-2${aboveSeek}`}>
+    <WidgetCard span={span} title={title} onWheel={onWheel} onClick={toggle} cardRef={cardRef} padded={false} className={`cursor-pointer ps-1 pe-2${restClass}`}>
+      <div className={`flex h-full w-full items-center gap-2${aboveSeek}${controlsClass}`}>
         {art}
         {meta}
         {transport}
       </div>
+      {restView}
       {seekBar}
       <VolumeBadge badge={badge} />
     </WidgetCard>

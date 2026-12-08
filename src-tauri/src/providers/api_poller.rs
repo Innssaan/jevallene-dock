@@ -946,10 +946,144 @@ async fn fetch_api_counter(ctx: &Ctx) -> R<Outcome> {
 
 async fn fetch_weather(ctx: &Ctx) -> R<Outcome> {
     let p = &ctx.settings.providers;
-    let unit = if p.weather_fahrenheit { "fahrenheit" } else { "celsius" };
+    if !p.weather_bmkg_code.is_empty() {
+        return fetch_bmkg(&p.weather_bmkg_code, &p.weather_city, p.weather_fahrenheit).await.map(Outcome::Data);
+    }
+    open_meteo(p.weather_latitude, p.weather_longitude, &p.weather_city, p.weather_fahrenheit).await.map(Outcome::Data)
+}
+
+/// BMKG (Indonesia) for now and the next hours (3-hourly, 3 days); Open-Meteo at the same spot
+/// still fills the 7-day list. Without Open-Meteo the days come from BMKG alone.
+async fn fetch_bmkg(code: &str, city: &str, fahrenheit: bool) -> R<Value> {
+    let v = send_json(CLIENT.get("https://api.bmkg.go.id/publik/prakiraan-cuaca").query(&[("adm4", code)])).await?;
+    let slots = bmkg_slots(&v);
+    if slots.is_empty() {
+        return Err("BMKG has no forecast for this area".into());
+    }
+    let spot = path(&v, "lokasi.lat").and_then(num).zip(path(&v, "lokasi.lon").and_then(num));
+    let base = match spot {
+        Some((lat, lon)) => open_meteo(lat, lon, city, fahrenheit).await.ok(),
+        None => None,
+    };
+    Ok(apply_bmkg(base, &slots, Utc::now(), city, fahrenheit))
+}
+
+/// One BMKG forecast step: UTC instant, local "YYYY-MM-DDTHH:MM", °C, BMKG weather code.
+#[derive(Debug, Clone, PartialEq)]
+struct BmkgSlot {
+    at: DateTime<Utc>,
+    local: String,
+    temp: f64,
+    code: u32,
+}
+
+fn bmkg_slots(v: &Value) -> Vec<BmkgSlot> {
+    let mut out: Vec<BmkgSlot> = path(v, "data.0.cuaca")
+        .and_then(|d| d.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|day| day.as_array())
+        .flatten()
+        .filter_map(|s| {
+            Some(BmkgSlot {
+                at: s["datetime"].as_str()?.parse().ok()?,
+                local: s["local_datetime"].as_str()?.replacen(' ', "T", 1).get(..16)?.to_string(),
+                temp: num(&s["t"])?,
+                code: num(&s["weather"])? as u32,
+            })
+        })
+        .collect();
+    out.sort_by_key(|s| s.at);
+    out
+}
+
+/// BMKG weather code -> the WMO code the widget draws (BMKG uses a few WMO-like values of its own).
+fn bmkg_to_wmo(code: u32) -> u32 {
+    match code {
+        0 => 0,
+        1 => 1,
+        2 => 2,
+        3 | 4 => 3,
+        5 | 10 | 45 => 45,
+        60 => 61,
+        61 => 63,
+        63 => 65,
+        80 => 80,
+        95 | 97 => 95,
+        _ => 3,
+    }
+}
+
+fn apply_bmkg(base: Option<Value>, slots: &[BmkgSlot], now: DateTime<Utc>, city: &str, fahrenheit: bool) -> Value {
+    let temp = |c: f64| if fahrenheit { c * 9.0 / 5.0 + 32.0 } else { c };
+    // The step under way: the last one already started (the first one before the forecast begins).
+    let cur = slots.iter().rposition(|s| s.at <= now).unwrap_or(0);
+    let hour = slots[cur].local.get(11..13).and_then(|h| h.parse::<u32>().ok()).unwrap_or(12);
+    let mut out = base.unwrap_or_else(|| {
+        let mut days: Vec<(String, f64, f64, HashMap<u32, usize>)> = Vec::new();
+        for s in slots {
+            let date = s.local[..10].to_string();
+            if days.last().map(|d| d.0 != date).unwrap_or(true) {
+                days.push((date, f64::MIN, f64::MAX, HashMap::new()));
+            }
+            let d = days.last_mut().unwrap();
+            d.1 = d.1.max(temp(s.temp));
+            d.2 = d.2.min(temp(s.temp));
+            *d.3.entry(bmkg_to_wmo(s.code)).or_default() += 1;
+        }
+        let daily: Vec<Value> = days
+            .into_iter()
+            .map(|(date, high, low, codes)| {
+                // The most frequent sky of the day; a tie goes to the higher (more severe) code.
+                let code = codes.into_iter().max_by_key(|&(c, n)| (n, c)).map(|(c, _)| c);
+                json!({ "date": date, "code": code, "high": high, "low": low })
+            })
+            .collect();
+        json!({ "high": daily[0]["high"], "low": daily[0]["low"], "daily": daily })
+    });
+    out["city"] = json!(city);
+    out["unit"] = json!(if fahrenheit { "F" } else { "C" });
+    out["current"] = json!(temp(slots[cur].temp));
+    out["code"] = json!(bmkg_to_wmo(slots[cur].code));
+    out["isDay"] = json!((6..18).contains(&hour));
+    out["hourly"] = slots[cur..]
+        .iter()
+        .take(12)
+        .map(|s| json!({ "time": s.local, "temp": temp(s.temp), "code": bmkg_to_wmo(s.code), "precip": null }))
+        .collect();
+    // BMKG's terms ask for the source to be named wherever its data is shown.
+    out["source"] = json!("BMKG");
+    out
+}
+
+/// Indonesian administrative areas (Kemendagri codes, wilayah.id) one level below `parent`:
+/// "" = provinces, "32" = regencies, "32.73" = districts, "32.73.01" = villages (BMKG adm4).
+pub async fn regions(parent: &str) -> R<Vec<Value>> {
+    let parent = parent.trim();
+    if !parent.chars().all(|c| c.is_ascii_digit() || c == '.') {
+        return Err("invalid region code".into());
+    }
+    let url = match parent.split('.').filter(|s| !s.is_empty()).count() {
+        0 => "https://wilayah.id/api/provinces.json".to_string(),
+        1 => format!("https://wilayah.id/api/regencies/{parent}.json"),
+        2 => format!("https://wilayah.id/api/districts/{parent}.json"),
+        3 => format!("https://wilayah.id/api/villages/{parent}.json"),
+        _ => return Err("invalid region code".into()),
+    };
+    let v = send_json(CLIENT.get(url)).await?;
+    Ok(v["data"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| Some(json!({ "code": r["code"].as_str()?, "name": r["name"].as_str()? })))
+        .collect())
+}
+
+async fn open_meteo(lat: f64, lon: f64, city: &str, fahrenheit: bool) -> R<Value> {
+    let unit = if fahrenheit { "fahrenheit" } else { "celsius" };
     let v = send_json(CLIENT.get("https://api.open-meteo.com/v1/forecast").query(&[
-        ("latitude", p.weather_latitude.to_string()),
-        ("longitude", p.weather_longitude.to_string()),
+        ("latitude", lat.to_string()),
+        ("longitude", lon.to_string()),
         ("hourly", "temperature_2m,weather_code,precipitation_probability".to_string()),
         ("current", "temperature_2m,weather_code,is_day".to_string()),
         ("daily", "weather_code,temperature_2m_max,temperature_2m_min".to_string()),
@@ -988,9 +1122,9 @@ async fn fetch_weather(ctx: &Ctx) -> R<Outcome> {
             })
         })
         .collect();
-    Ok(Outcome::Data(json!({
-        "city": p.weather_city,
-        "unit": if p.weather_fahrenheit { "F" } else { "C" },
+    Ok(json!({
+        "city": city,
+        "unit": if fahrenheit { "F" } else { "C" },
         "current": path(&v, "current.temperature_2m").and_then(num),
         "code": path(&v, "current.weather_code").and_then(num),
         "isDay": path(&v, "current.is_day").and_then(num).map(|d| d > 0.0).unwrap_or(true),
@@ -998,7 +1132,7 @@ async fn fetch_weather(ctx: &Ctx) -> R<Outcome> {
         "low": path(&v, "daily.temperature_2m_min.0").and_then(num),
         "hourly": hourly,
         "daily": daily,
-    })))
+    }))
 }
 
 /// Open-Meteo geocoding (free, no key): city auto-complete for weather and prayer times.
@@ -1307,5 +1441,56 @@ mod gemini_tests {
         assert_eq!(gemini_error(raw), GEMINI_NO_PROJECT);
         assert!(gemini_error("HTTP 401: x".into()).contains("Sign in"));
         assert_eq!(gemini_error("network error: x".into()), "network error: x");
+    }
+}
+
+#[cfg(test)]
+mod bmkg_tests {
+    use super::*;
+
+    fn slot(utc: &str, local: &str, t: f64, w: u32) -> Value {
+        json!({ "datetime": utc, "local_datetime": local, "t": t, "weather": w })
+    }
+
+    fn sample() -> Value {
+        json!({ "lokasi": { "lat": -6.87, "lon": 107.58 }, "data": [{ "cuaca": [
+            [slot("2026-12-08T21:00:00Z", "2026-12-09 04:00:00", 19.0, 3), slot("2026-12-09T00:00:00Z", "2026-12-09 07:00:00", 21.0, 1)],
+            [slot("2026-12-09T03:00:00Z", "2026-12-09 10:00:00", 27.0, 61), slot("2026-12-09T18:00:00Z", "2026-12-10 01:00:00", 18.0, 95)]
+        ] }] })
+    }
+
+    #[test]
+    fn slots_are_flattened_in_time_order() {
+        let s = bmkg_slots(&sample());
+        assert_eq!(s.len(), 4);
+        assert_eq!(s[0].local, "2026-12-09T04:00");
+        assert_eq!(s[3].code, 95);
+        assert!(bmkg_slots(&json!({})).is_empty());
+    }
+
+    #[test]
+    fn the_running_step_is_now_and_days_come_from_bmkg_without_open_meteo() {
+        let s = bmkg_slots(&sample());
+        let now: DateTime<Utc> = "2026-12-09T01:30:00Z".parse().unwrap();
+        let w = apply_bmkg(None, &s, now, "Sukarasa", false);
+        assert_eq!(w["current"], json!(21.0));
+        assert_eq!(w["code"], json!(1));
+        assert_eq!(w["isDay"], json!(true));
+        assert_eq!(w["hourly"].as_array().unwrap().len(), 3);
+        // One step each of cloud, sun and rain: a tie goes to the more severe code (rain).
+        assert_eq!(w["daily"][0], json!({ "date": "2026-12-09", "code": 63, "high": 27.0, "low": 19.0 }));
+        assert_eq!(w["daily"][1]["code"], json!(95));
+        assert_eq!(w["source"], json!("BMKG"));
+        // Fahrenheit, and a step before the forecast starts.
+        let early: DateTime<Utc> = "2026-12-08T00:00:00Z".parse().unwrap();
+        let f = apply_bmkg(Some(json!({ "daily": [] })), &s, early, "x", true);
+        assert_eq!(f["current"], json!(19.0 * 9.0 / 5.0 + 32.0));
+        assert_eq!(f["isDay"], json!(false));
+        assert_eq!(f["daily"], json!([]));
+    }
+
+    #[test]
+    fn bmkg_codes_map_to_wmo() {
+        assert_eq!([0, 1, 2, 3, 4, 5, 45, 60, 61, 63, 80, 95, 97, 42].map(bmkg_to_wmo), [0, 1, 2, 3, 3, 45, 45, 61, 63, 65, 80, 95, 95, 3]);
     }
 }

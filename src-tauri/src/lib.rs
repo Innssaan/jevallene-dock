@@ -252,6 +252,7 @@ pub fn run() {
             commands::set_secret,
             commands::get_secret_names,
             commands::geocode_city,
+            commands::weather_regions,
             commands::search_mawaqit_mosques,
             commands::fetch_mawaqit_timings,
             commands::notify_native,

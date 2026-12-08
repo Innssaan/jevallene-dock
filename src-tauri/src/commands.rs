@@ -799,6 +799,12 @@ pub async fn geocode_city(query: String, language: String) -> Result<Vec<Value>,
     api_poller::geocode(&query, &language).await
 }
 
+/// Indonesian areas one level below parent ("" = provinces ... villages), for the BMKG weather picker.
+#[tauri::command]
+pub async fn weather_regions(parent: String) -> Result<Vec<Value>, String> {
+    api_poller::regions(&parent).await
+}
+
 /// Mawaqit mosques matching `query` (or the mosque behind a pasted mawaqit.net link).
 #[tauri::command]
 pub async fn search_mawaqit_mosques(query: String) -> Result<Vec<Mosque>, String> {

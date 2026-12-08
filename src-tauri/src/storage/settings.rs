@@ -94,6 +94,8 @@ pub struct ProviderConfig {
     pub weather_longitude: f64,
     pub weather_city: String,
     pub weather_fahrenheit: bool,
+    /// BMKG kelurahan / desa code (adm4, e.g. "32.73.01.1001"): set = forecast from BMKG; empty = Open-Meteo.
+    pub weather_bmkg_code: String,
     pub revenue_goal: f64,
     pub deepseek_budget: f64,
     pub grok_budget: f64,
@@ -114,10 +116,11 @@ impl Default for ProviderConfig {
             api_counter_url: String::new(),
             api_counter_json_path: String::new(),
             api_counter_label: "API calls".into(),
-            weather_latitude: 40.7128,
-            weather_longitude: -74.0060,
-            weather_city: "New York".into(),
-            weather_fahrenheit: true,
+            weather_latitude: -6.2088,
+            weather_longitude: 106.8456,
+            weather_city: "Jakarta".into(),
+            weather_fahrenheit: false,
+            weather_bmkg_code: String::new(),
             revenue_goal: 15000.0,
             deepseek_budget: 50.0,
             grok_budget: 50.0,
@@ -178,6 +181,12 @@ pub const MAX_CUSTOM_CSS: usize = 32 * 1024;
 pub const SCHEMA: u32 = 10;
 
 /// Start button crop: `x` / `y` = focal point in % of the picture (0 .. 100), `zoom` 1 .. 5 around it.
+/// "32.73.01.1001": four dot-separated digit groups (Kemendagri village code, BMKG dm4).
+pub fn is_adm4(code: &str) -> bool {
+    let parts: Vec<&str> = code.split('.').collect();
+    parts.len() == 4 && parts.iter().all(|p| !p.is_empty() && p.len() <= 4 && p.chars().all(|c| c.is_ascii_digit()))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct StartCrop {
     pub x: f64,
@@ -227,7 +236,7 @@ pub struct Settings {
     /// value (fresh install or an older settings document) starts on when the PC is low-end.
     pub eco_mode: bool,
     pub accent: String,
-    /// UI language: "fr" (default) | "en" | "es" | "de" | "pt" | "it" | "ru" | "tr" | "ar" | "ja" | "ko" | "zh" | "nl" | "fa".
+    /// UI language: "fr" (default) | "en" | "es" | "de" | "pt" | "it" | "ru" | "tr" | "ar" | "ja" | "ko" | "zh" | "nl" | "fa" | "id".
     pub language: String,
     /// « Clair ↔ Givré »: 0.0 ultra-clear optical glass .. 1.0 deep matte frost (0.2 default).
     pub glass_frost_level: f64,
@@ -280,6 +289,8 @@ pub struct Settings {
     pub start_button_fit: String,
     /// Crop chosen in the Start button picture's preview (applies to "cover"); `None` = centred, no zoom.
     pub start_button_crop: Option<StartCrop>,
+    /// Spotify tile in the bar: at rest it shows only the lyrics, the pointer brings the controls back.
+    pub media_lyrics_at_rest: bool,
     /// Dock corner radius in px (cards follow concentrically).
     pub dock_radius: f64,
     /// Liquid-glass refraction strength multiplier (0.5 .. 2, 1 = calibrated default).
@@ -350,6 +361,7 @@ impl Default for Settings {
             custom_css: String::new(),
             start_button_fit: "cover".into(),
             start_button_crop: None,
+            media_lyrics_at_rest: false,
             dock_radius: 22.0,
             glass_refraction: 1.0,
             schema: SCHEMA,
@@ -469,6 +481,9 @@ impl Settings {
         if settings.start_button_fit != "contain" {
             settings.start_button_fit = "cover".into();
         }
+        if !is_adm4(&settings.providers.weather_bmkg_code) {
+            settings.providers.weather_bmkg_code.clear();
+        }
         settings.start_button_crop = settings.start_button_crop.filter(|c| c.x.is_finite() && c.y.is_finite() && c.zoom.is_finite()).map(|c| StartCrop {
             x: c.x.clamp(0.0, 100.0),
             y: c.y.clamp(0.0, 100.0),
@@ -535,6 +550,18 @@ mod tests {
         assert_eq!(s.start_button_fit, "cover");
         let d = Settings::default();
         assert_eq!((d.start_button_image_path, d.start_button_width, d.start_button_fit.as_str()), (None, 1.0, "cover"));
+    }
+
+    #[test]
+    fn only_a_village_code_selects_bmkg() {
+        assert!(super::is_adm4("32.73.01.1001"));
+        assert!(!super::is_adm4("32.73.01"));
+        assert!(!super::is_adm4("../x/y/z"));
+        assert!(!super::is_adm4(""));
+        let (s, _) = Settings::parse(r#"{"providers":{"weatherBmkgCode":"32/../1"}}"#);
+        assert_eq!(s.providers.weather_bmkg_code, "");
+        let (s, _) = Settings::parse(r#"{"providers":{"weatherBmkgCode":"32.73.01.1001"}}"#);
+        assert_eq!(s.providers.weather_bmkg_code, "32.73.01.1001");
     }
 
     #[test]

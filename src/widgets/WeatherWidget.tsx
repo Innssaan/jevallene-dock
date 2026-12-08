@@ -22,7 +22,7 @@ import { useI18n, type TranslationKey } from "../i18n";
 import { formatHour, formatWeekdayShort } from "../lib/format";
 import { errorMessage, ipc } from "../lib/ipc";
 import { patchSettings, usePreview, useProvider } from "../lib/hooks";
-import type { GeoPlace, WeatherData, WidgetProps } from "../types/jevallene";
+import type { GeoPlace, Region, WeatherData, WidgetProps } from "../types/jevallene";
 
 export function weatherIcon(code: number | null, isDay = true): LucideIcon {
   if (code === null) return Cloud;
@@ -84,10 +84,14 @@ export function CitySearch({ onDone }: { onDone: () => void }) {
     };
   }, [query, lang]);
 
+  const [bmkg, setBmkg] = useState(false);
   const pick = (p: GeoPlace) => {
-    void patchSettings((s) => ({ ...s, providers: { ...s.providers, weatherCity: p.name, weatherLatitude: p.latitude, weatherLongitude: p.longitude } }));
+    // A city picked here means Open-Meteo again: the BMKG village is dropped.
+    void patchSettings((s) => ({ ...s, providers: { ...s.providers, weatherCity: p.name, weatherLatitude: p.latitude, weatherLongitude: p.longitude, weatherBmkgCode: "" } }));
     onDone();
   };
+
+  if (bmkg) return <BmkgPicker onDone={onDone} onBack={() => setBmkg(false)} />;
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -113,6 +117,76 @@ export function CitySearch({ onDone }: { onDone: () => void }) {
           </span>
         </button>
       ))}
+      <button className="lb-row lb-focus flex items-center gap-2 rounded-lg border-none bg-transparent px-2 py-1.5 text-start text-[12px] font-semibold" style={{ color: "var(--lb-accent)" }} onClick={() => setBmkg(true)}>
+        <MapPin size={13} strokeWidth={2.4} className="shrink-0" /> {t("weather.bmkg")}
+      </button>
+    </div>
+  );
+}
+
+const BMKG_LEVELS: TranslationKey[] = ["weather.province", "weather.regency", "weather.district", "weather.village"];
+
+/** Province › regency › district › village (Kemendagri codes); the village's code drives the BMKG forecast. */
+function BmkgPicker({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
+  const { t } = useI18n();
+  const [trail, setTrail] = useState<Region[]>([]);
+  const [items, setItems] = useState<Region[] | null>(null);
+  const [filter, setFilter] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const parent = trail.at(-1)?.code ?? "";
+
+  useEffect(() => {
+    let alive = true;
+    setItems(null);
+    setFilter("");
+    setError(null);
+    ipc
+      .weatherRegions(parent)
+      .then((r) => alive && setItems(r))
+      .catch((err) => alive && setError(errorMessage(err)));
+    return () => {
+      alive = false;
+    };
+  }, [parent]);
+
+  const choose = (r: Region) => {
+    if (trail.length < 3) return setTrail([...trail, r]);
+    const regency = trail[1].name.replace(/^(Kabupaten|Kota)( Administrasi)? /, "");
+    void patchSettings((s) => ({ ...s, providers: { ...s.providers, weatherBmkgCode: r.code, weatherCity: `${r.name}, ${regency}` } }));
+    onDone();
+  };
+
+  const q = filter.trim().toLowerCase();
+  const shown = (items ?? []).filter((r) => !q || r.name.toLowerCase().includes(q));
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-1.5">
+        <button className="lb-icon-btn lb-focus h-7 shrink-0 px-2 text-[11.5px] font-semibold" style={{ background: "var(--lb-card)" }} onClick={() => (trail.length ? setTrail(trail.slice(0, -1)) : onBack())}>
+          {t("setup.back")}
+        </button>
+        <div className="min-w-0 flex-1 truncate text-[11.5px] lb-muted">{trail.length ? trail.map((r) => r.name).join(" › ") : t("weather.bmkg")}</div>
+      </div>
+      <label className="flex items-center gap-2 rounded-full px-3 py-1.5" style={{ background: "var(--lb-card)" }}>
+        <Search size={13} strokeWidth={2.4} className="shrink-0 lb-muted" />
+        <input
+          autoFocus
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          placeholder={t(BMKG_LEVELS[trail.length])}
+          aria-label={t(BMKG_LEVELS[trail.length])}
+          className="min-w-0 flex-1 border-none bg-transparent text-[12.5px] outline-none"
+          style={{ color: "var(--lb-text)" }}
+        />
+      </label>
+      {error && <div className="px-1 text-[11.5px]" style={{ color: "var(--lb-amber)" }}>{error}</div>}
+      {!items && !error && <div className="px-2 py-1 text-[11.5px] lb-muted">{t("common.loading")}</div>}
+      <div className="flex max-h-[240px] flex-col overflow-y-auto">
+        {shown.map((r) => (
+          <button key={r.code} className="lb-row lb-focus rounded-lg border-none bg-transparent px-2 py-1.5 text-start text-[12.5px]" onClick={() => choose(r)}>
+            {r.name}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -152,6 +226,7 @@ function Forecast({ d }: { d: WeatherData }) {
           ))}
         </div>
       )}
+      {d.source && <div className="px-2 text-[10.5px] lb-muted">{t("weather.source", { name: d.source })}</div>}
     </>
   );
 }

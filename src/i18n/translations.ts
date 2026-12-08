@@ -13,11 +13,12 @@ import { ko } from "./locales/ko";
 import { zh } from "./locales/zh";
 import { nl } from "./locales/nl";
 import { fa } from "./locales/fa";
+import { id } from "./locales/id";
 
 // Placeholders use `{name}` and are filled by `translate()` in ./index.tsx.
 // Backend-side strings (tray menu, native toasts) live in src-tauri/src/i18n.rs.
 
-export type Lang = "fr" | "en" | "es" | "ar" | "de" | "tr" | "ja" | "pt" | "it" | "ru" | "ko" | "zh" | "nl" | "fa";
+export type Lang = "fr" | "en" | "es" | "ar" | "de" | "tr" | "ja" | "pt" | "it" | "ru" | "ko" | "zh" | "nl" | "fa" | "id";
 
 export const LANGUAGES: Array<{ id: Lang; label: string; locale: string }> = [
   { id: "fr", label: "Français", locale: "fr-FR" },
@@ -35,6 +36,7 @@ export const LANGUAGES: Array<{ id: Lang; label: string; locale: string }> = [
   { id: "nl", label: "Nederlands", locale: "nl-NL" },
   // Gregorian calendar: Intl defaults fa to the Solar Hijri one, which the month grid does not use.
   { id: "fa", label: "فارسی", locale: "fa-IR-u-ca-gregory" },
+  { id: "id", label: "Bahasa Indonesia", locale: "id-ID" },
 ];
 
 export const DEFAULT_LANG: Lang = "fr";
@@ -73,6 +75,16 @@ const en = {
   "startbtn.crop": "Crop / adjust…",
   "startbtn.cropHint": "Drag to move · scroll to zoom",
   "startbtn.zoom": "Zoom",
+  "weather.bmkg": "Indonesian village (BMKG)",
+  "weather.source": "Data: {name}",
+  "weather.province": "Province",
+  "weather.regency": "Regency / city",
+  "weather.district": "District",
+  "weather.village": "Village",
+  "settings.mediaLyrics": "Spotify in the bar",
+  "settings.mediaLyricsHint": "At rest the tile shows the lyrics; hover it for pause, previous and next.",
+  "settings.mediaLyrics.standard": "Standard",
+  "settings.mediaLyrics.atRest": "Lyrics at rest",
   "widget.usb.name": "USB Eject",
   "widget.usb.desc": "Removable and external drives with one-click safe removal",
   "usb.count": "USB drives connected: {n}",
@@ -1102,6 +1114,16 @@ const fr: Dictionary = {
   "startbtn.crop": "Recadrer / ajuster…",
   "startbtn.cropHint": "Glissez pour déplacer · molette pour zoomer",
   "startbtn.zoom": "Zoom",
+  "weather.bmkg": "Village indonésien (BMKG)",
+  "weather.source": "Données : {name}",
+  "weather.province": "Province",
+  "weather.regency": "Régence / ville",
+  "weather.district": "District",
+  "weather.village": "Village",
+  "settings.mediaLyrics": "Spotify dans la barre",
+  "settings.mediaLyricsHint": "Au repos la tuile affiche les paroles ; survolez-la pour pause, précédent et suivant.",
+  "settings.mediaLyrics.standard": "Standard",
+  "settings.mediaLyrics.atRest": "Paroles au repos",
   "widget.usb.name": "Éjecter USB",
   "widget.usb.desc": "Clés et disques externes, retrait sécurisé en un clic",
   "usb.count": "Lecteurs USB connectés : {n}",
@@ -2094,4 +2116,4 @@ const fr: Dictionary = {
   "island.usbRemoved": "Clé USB retirée",
 };
 
-export const TRANSLATIONS: Record<Lang, Dictionary> = { en, fr, es, de, tr, ar, ja, pt, it, ru, ko, zh, nl, fa };
+export const TRANSLATIONS: Record<Lang, Dictionary> = { en, fr, es, de, tr, ar, ja, pt, it, ru, ko, zh, nl, fa, id };

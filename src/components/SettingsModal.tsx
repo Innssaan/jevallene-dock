@@ -56,6 +56,7 @@ import { broadcast, errorMessage, ipc, subscribe } from "../lib/ipc";
 import { useAmbientColors } from "../lib/useAmbient";
 import { APP_VOLUME_STEPS, moveId, orderApps } from "../lib/dockApps";
 import { CitySearch } from "../widgets/WeatherWidget";
+import { resolveTimeZone } from "../lib/timeZone";
 import { PRAYER_METHODS, PrayerAlertControls, PrayerPlacePicker } from "../widgets/PrayerTimesWidget";
 import type { AccountStatus, AppEntry, AutomationSettings, Capability, Language, ProviderId, Settings, TaskbarMode } from "../types/jevallene";
 
@@ -107,6 +108,7 @@ const SETTING_INDEX: Array<{ tab: Tab; label: TranslationKey; hint?: Translation
   { tab: "general", label: "settings.winKeySearch", hint: "settings.winKeySearchHint" },
   { tab: "general", label: "settings.searchHotkey", hint: "settings.searchHotkeyHint" },
   { tab: "widgets", label: "settings.addWidgets", hint: "settings.addWidgetsDesc" },
+  { tab: "widgets", label: "settings.mediaLyrics", hint: "settings.mediaLyricsHint" },
   { tab: "general", label: "settings.language" },
   { tab: "general", label: "settings.timeFormat", hint: "settings.timeFormatHint" },
   { tab: "appearance", label: "settings.glassStyle" },
@@ -228,10 +230,11 @@ function Segmented<T extends string>(props: { value: T; options: Array<{ value: 
 }
 
 /** Text/number input that commits on blur or Enter (avoids a settings write per keystroke). */
-function CommitInput(props: { value: string | number; onCommit: (v: string) => void; type?: "text" | "number"; width?: number; placeholder?: string }) {
+function CommitInput(props: { value: string | number; onCommit: (v: string) => void | boolean; type?: "text" | "number"; width?: number; placeholder?: string }) {
   const [draft, setDraft] = useState(String(props.value));
   useEffect(() => setDraft(String(props.value)), [props.value]);
-  const commit = () => draft !== String(props.value) && props.onCommit(draft);
+  // onCommit returning false rejects the draft: the field shows the saved value again.
+  const commit = () => draft !== String(props.value) && props.onCommit(draft) === false && setDraft(String(props.value));
   return (
     <input
       type={props.type ?? "text"}
@@ -847,6 +850,16 @@ function WidgetsTab({ s }: { s: Settings }) {
             onChange={(v) => update((x) => ({ ...x, appVolumeStep: Number(v) }))}
           />
         </Row>
+        <Row label={t("settings.mediaLyrics")} hint={t("settings.mediaLyricsHint")}>
+          <Segmented
+            value={s.mediaLyricsAtRest ? "lyrics" : "standard"}
+            options={[
+              { value: "standard", label: t("settings.mediaLyrics.standard") },
+              { value: "lyrics", label: t("settings.mediaLyrics.atRest") },
+            ]}
+            onChange={(v) => update((x) => ({ ...x, mediaLyricsAtRest: v === "lyrics" }))}
+          />
+        </Row>
       </Section>
       <AppOrderSection s={s} />
       <Section
@@ -888,7 +901,12 @@ function WidgetsTab({ s }: { s: Settings }) {
         {s.worldClocks.map((c, i) => (
           <Row key={i} label={t("settings.clockN", { n: i + 1 })}>
             <CommitInput width={70} value={c.label} onCommit={(v) => update((x) => ({ ...x, worldClocks: x.worldClocks.map((w, j) => (j === i ? { ...w, label: v.slice(0, 4).toUpperCase() } : w)) }))} />
-            <CommitInput width={170} value={c.timeZone} onCommit={(v) => update((x) => ({ ...x, worldClocks: x.worldClocks.map((w, j) => (j === i ? { ...w, timeZone: v.trim() } : w)) }))} />
+            <CommitInput width={170} value={c.timeZone} onCommit={(v) => {
+              // A city name becomes its IANA zone; anything unknown keeps the previous zone.
+              const zone = resolveTimeZone(v);
+              if (!zone) return false;
+              update((x) => ({ ...x, worldClocks: x.worldClocks.map((w, j) => (j === i ? { ...w, timeZone: zone } : w)) }));
+            }} />
           </Row>
         ))}
       </Section>
